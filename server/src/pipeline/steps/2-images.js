@@ -2,15 +2,17 @@ import fs from 'node:fs/promises';
 import { generateImage } from '../../providers/image/index.js';
 import { STATUS } from '../../models/Video.js';
 import { getFormat } from '../formats.js';
+import { applyStyle, getStyle } from '../styles.js';
 import { resolvePath, toKey } from '../../storage/index.js';
 
 /** Step 2 — one still image per scene. */
 export async function stepImages(video, log) {
   video.status = STATUS.IMAGING;
-  video.pushLog('info', 'images', `generating ${video.scenes.length} images`);
+  video.pushLog('info', 'images', `generating ${video.scenes.length} images (${getStyle(video.style).label})`);
   await video.save();
 
   const fmt = getFormat(video.format);
+  const style = getStyle(video.style);
   // Generate above the output size so the Ken Burns zoom has pixels to spare.
   const genWidth = Math.round(fmt.width * 1.25);
   const genHeight = Math.round(fmt.height * 1.25);
@@ -20,7 +22,8 @@ export async function stepImages(video, log) {
 
     const { result, provider } = await generateImage(
       {
-        prompt: scene.imagePrompt,
+        prompt: applyStyle(scene.imagePrompt, video.style),
+        negativePrompt: style.negative,
         width: genWidth,
         height: genHeight,
         index: scene.index,

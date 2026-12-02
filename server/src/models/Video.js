@@ -63,6 +63,7 @@ const videoSchema = new mongoose.Schema(
     // --- request ---
     prompt: { type: String, required: true, trim: true, maxlength: 2000 },
     format: { type: String, enum: ['9:16', '16:9'], default: '9:16' },
+    style: { type: String, default: 'realistic' },
     targetSeconds: { type: Number, default: 45, min: 10, max: 180 },
     language: { type: String, default: 'en' },
     subtitles: { type: Boolean, default: true },

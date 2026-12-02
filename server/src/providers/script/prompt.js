@@ -6,9 +6,11 @@
 export const sceneCountFor = (targetSeconds) =>
   Math.max(3, Math.min(20, Math.round(targetSeconds / 6)));
 
-export function buildScriptPrompt({ prompt, targetSeconds, format, language }) {
+export function buildScriptPrompt({ prompt, targetSeconds, format, language, styleHint }) {
   const scenes = sceneCountFor(targetSeconds);
   const orientation = format === '9:16' ? 'vertical (portrait)' : 'horizontal (landscape)';
+  const styleLine = styleHint ? `
+- VISUAL STYLE: ${styleHint}` : '';
 
   return `You are a short-form video scriptwriter. Write a ${targetSeconds}-second ${orientation} video about:
 
@@ -17,7 +19,7 @@ export function buildScriptPrompt({ prompt, targetSeconds, format, language }) {
 Rules:
 - Exactly ${scenes} scenes.
 - Each scene's "narration" is ONE spoken sentence, 10-22 words, written to be read aloud. No stage directions, no emoji, no markdown.
-- "imagePrompt" describes a single still image for that scene. Be concrete and visual: subject, setting, lighting, style. No text or words in the image. 15-35 words.
+- "imagePrompt" describes a single still image for that scene. Be concrete and visual. No text or words in the image. 15-35 words.${styleLine}
 - "onScreenText" is a 2-5 word caption for that scene.
 - The first scene must hook the viewer in the first sentence.
 - The last scene must land a conclusion, not trail off.

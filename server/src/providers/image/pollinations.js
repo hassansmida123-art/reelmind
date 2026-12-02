@@ -7,6 +7,8 @@ import { assertOk, fetchWithTimeout } from '../chain.js';
  * something to depend on in production.
  */
 export async function pollinationsImage({ prompt, width, height, seed }) {
+  // negativePrompt is accepted by the interface but this endpoint has no
+  // parameter for it; the style suffix already carries the look.
   const qs = new URLSearchParams({
     width: String(width),
     height: String(height),

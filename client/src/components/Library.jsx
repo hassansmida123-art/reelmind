@@ -13,7 +13,7 @@ export default function Library({ videos, onOpen, onDelete, onRetry }) {
             {v.thumbnailUrl
               ? <img src={v.thumbnailUrl} alt="" loading="lazy" />
               : <div className={`lib-placeholder badge-${v.status}`}>{v.status}</div>}
-            <span className="lib-format">{v.format}</span>
+            <span className="lib-format">{v.format}{v.style ? ` · ${v.style}` : ''}</span>
           </button>
 
           <div className="lib-body">

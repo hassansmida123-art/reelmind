@@ -17,15 +17,23 @@ const BEATS = [
   (t) => `And that is the part of ${t} worth remembering.`,
 ];
 
+/**
+ * Framing only — deliberately no lighting, lens or medium words.
+ *
+ * The visual style is applied separately by applyStyle(), and a prompt
+ * that already said "shallow depth of field" would contradict the
+ * stickman suffix's "no shading, no colour". Keeping these neutral lets
+ * one script work under every style.
+ */
 const LOOKS = [
-  'wide establishing shot, soft morning light, shallow depth of field, cinematic color grading',
-  'extreme close-up, dramatic side lighting, dark background, high detail macro photography',
-  'overhead flat lay on a clean surface, bright even studio lighting, minimal composition',
-  'slow motion feel, golden hour backlight, dust particles in the air, warm tones',
-  'cool blue tones, moody atmosphere, volumetric light through haze, moody cinematic still',
-  'bright airy scene, pastel palette, clean negative space, editorial photography',
-  'dramatic low angle, strong contrast, deep shadows, epic scale',
-  'calm symmetrical composition, muted earth tones, documentary photography style',
+  'wide view showing the whole scene',
+  'close-up on the main subject',
+  'overhead view looking straight down',
+  'side-on view with the subject in profile',
+  'low angle looking upward at the subject',
+  'simple centred composition with plenty of empty space',
+  'two subjects side by side, facing each other',
+  'the subject small against a large background',
 ];
 
 export async function mockScript({ prompt, targetSeconds }) {
@@ -34,7 +42,8 @@ export async function mockScript({ prompt, targetSeconds }) {
 
   const scenes = Array.from({ length: count }, (_, i) => ({
     narration: BEATS[i % BEATS.length](topic),
-    imagePrompt: `${topic}, ${LOOKS[i % LOOKS.length]}, no text, no watermark`,
+    // No style or "no text" wording here — applyStyle() owns both.
+    imagePrompt: `${topic}, ${LOOKS[i % LOOKS.length]}`,
     onScreenText: i === 0 ? 'Wait for it' : `Part ${i + 1}`,
   }));
 

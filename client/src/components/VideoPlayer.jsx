@@ -14,7 +14,7 @@ export default function VideoPlayer({ video }) {
         <dl className="meta-grid">
           <div><dt>Length</dt><dd>{formatDuration(video.durationSec)}</dd></div>
           <div><dt>Format</dt><dd>{video.format}</dd></div>
-          <div><dt>Size</dt><dd>{formatBytes(video.sizeBytes)}</dd></div>
+          <div><dt>Style</dt><dd>{video.style ?? '—'}</dd></div>
           <div><dt>Scenes</dt><dd>{video.scenes.length}</dd></div>
         </dl>
 

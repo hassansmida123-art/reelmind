@@ -8,7 +8,8 @@ subtitles and motion — built on free AI tiers.
              (Gemini)      (Cloudflare)  (ElevenLabs)  (assembly)
 ```
 
-Supports both **9:16** (Shorts / Reels / TikTok) and **16:9** (YouTube).
+Supports both **9:16** (Shorts / Reels / TikTok) and **16:9** (YouTube), in six
+visual styles from photoreal to stick-figure doodle.
 
 ---
 
@@ -47,6 +48,29 @@ Four steps, in `server/src/pipeline/steps/`:
 **Why audio is generated per scene, not as one file.** Each clip's measured
 length is what decides how long its still image stays on screen. One combined
 audio file would leave nothing to synchronise against.
+
+### Visual styles
+
+| Key | Look |
+|---|---|
+| `realistic` | Cinematic photography *(default)* |
+| `stickman` | Simple black stick-figure doodles on white |
+| `cartoon` | Flat 2D vector animation |
+| `anime` | Cel-shaded |
+| `render3d` | Stylised 3D render |
+| `storybook` | Soft watercolour |
+
+A style reaches the pipeline in **two** places, and it has to, or the output
+fights itself:
+
+- `scriptHint` steers what the script model *writes* as each scene's image
+  prompt. Asking for stick figures while the model writes "shallow depth of
+  field, 35mm" produces a muddle.
+- `suffix` is appended at generation time, so the look holds even when the
+  script model drifts or the offline writer is in use.
+
+Add a style by adding one entry to `server/src/pipeline/styles.js`. The API,
+the validation and the UI picker all read from that object.
 
 ### Why there is a job queue
 
@@ -92,7 +116,7 @@ a config entry in `providers/script/index.js` — not a new file.
 | Script | `openrouter` | `OPENROUTER_API_KEY` | Has `:free` models |
 | Script | `mock` | — | Offline template, deterministic |
 | Image | `cloudflare` | account id + token | Workers AI, daily free allocation. **Verified working.** |
-| Image | `pollinations` | — | Keyless, no uptime guarantee |
+| Image | `pollinations` | — | **Returned HTTP 402 as of 2026-12-02** — appears to require auth now |
 | Image | `mock` | — | FFmpeg-drawn placeholder, fully offline |
 | Voice | `elevenlabs` | `ELEVENLABS_API_KEY` | Best quality, **very small free tier**, see caveat below |
 | Voice | `sapi` | — | Windows built-in TTS, offline, unlimited |
@@ -231,6 +255,8 @@ which provider each stage will actually use.
 | Cloudflare `HTTP 400` width/height | Model does not accept dimensions; use a Leonardo model |
 | ElevenLabs `HTTP 402` | Free tier cannot use Voice Library voices |
 | ElevenLabs `HTTP 401` | API key missing `voices_read` / `user_read` scope |
+| Cloudflare `HTTP 429` neurons | Daily free allocation (10,000 neurons) spent; resets 00:00 UTC |
+| Pollinations `HTTP 402` | No longer keyless; use cloudflare or mock |
 
 Run `npm run test:providers` to hit every configured provider once and see
 exactly which respond. It is frugal with ElevenLabs characters and prints the

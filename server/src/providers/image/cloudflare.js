@@ -29,29 +29,60 @@ const isLeonardo = (model) => model.includes('leonardo');
  */
 export const supportsAspect = (model = env.cloudflare.model) => isLeonardo(model);
 
-export async function cloudflareImage({ prompt, width, height, seed }) {
+/** Models differ on whether they accept negative_prompt; see the retry below. */
+const unsupportedProperty = (text) =>
+  /Additional or unevaluated properties/i.test(text) || /not allowed/i.test(text);
+
+export async function cloudflareImage({ prompt, width, height, seed, negativePrompt }) {
   const { accountId, apiToken, model } = env.cloudflare;
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${model}`;
 
   // Build the payload the chosen model will actually accept.
-  let body;
-  if (isFluxSchnell(model)) {
-    body = { prompt, steps: 6 };
-  } else if (isLeonardo(model)) {
-    body = { prompt, width, height, ...(seed === undefined ? {} : { seed }) };
-  } else {
-    body = { prompt, width, height, num_steps: 20, ...(seed === undefined ? {} : { seed }) };
+  const build = (withNegative) => {
+    if (isFluxSchnell(model)) return { prompt, steps: 6 };
+
+    const base = isLeonardo(model)
+      ? { prompt, width, height, ...(seed === undefined ? {} : { seed }) }
+      : { prompt, width, height, num_steps: 20, ...(seed === undefined ? {} : { seed }) };
+
+    return withNegative && negativePrompt ? { ...base, negative_prompt: negativePrompt } : base;
+  };
+
+  const post = (body) =>
+    fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiToken}` },
+        body: JSON.stringify(body),
+      },
+      90_000,
+    );
+
+  let res = await post(build(true));
+
+  // Workers AI model schemas change over time and negative_prompt is not
+  // universal. Rather than hard-code which models take it, drop it and
+  // retry once if the schema rejects it. A schema rejection costs no neurons.
+  if (res.status === 400 && negativePrompt) {
+    const detail = await res.clone().text();
+    if (unsupportedProperty(detail)) {
+      res = await post(build(false));
+    }
   }
 
-  const res = await fetchWithTimeout(
-    url,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiToken}` },
-      body: JSON.stringify(body),
-    },
-    90_000,
-  );
+  // The free tier is a daily neuron budget, not a per-minute rate limit,
+  // and the generic 429 wording sends people hunting for the wrong problem.
+  if (res.status === 429) {
+    const detail = await res.text();
+    if (/neuron/i.test(detail)) {
+      throw new Error(
+        'cloudflare: daily free neuron allocation exhausted — resets at 00:00 UTC. ' +
+          'Switch IMAGE_PROVIDERS to pollinations or mock until then.',
+      );
+    }
+    throw new Error(`cloudflare HTTP 429 ${detail.slice(0, 200)}`);
+  }
 
   await assertOk(res, 'cloudflare');
 

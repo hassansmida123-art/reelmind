@@ -1,5 +1,6 @@
 import { generateScript } from '../../providers/script/index.js';
 import { STATUS } from '../../models/Video.js';
+import { getStyle } from '../styles.js';
 
 /** Step 1 — turn the user's one-line prompt into a structured scene list. */
 export async function stepScript(video, log) {
@@ -14,6 +15,7 @@ export async function stepScript(video, log) {
       targetSeconds: video.targetSeconds,
       format: video.format,
       language: video.language,
+      styleHint: getStyle(video.style).scriptHint,
     },
     ({ name, ok, reason }) => {
       if (!ok) video.pushLog('warn', 'script', `${name} failed: ${reason}`);

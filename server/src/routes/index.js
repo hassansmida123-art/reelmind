@@ -2,6 +2,7 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { listFormats } from '../pipeline/formats.js';
+import { listStyles } from '../pipeline/styles.js';
 import { checkToolchain } from '../utils/ffmpeg.js';
 import { providerConfigured } from '../config/env.js';
 import { scriptProviderNames } from '../providers/script/index.js';
@@ -44,6 +45,7 @@ router.get('/meta', wrap(async (_req, res) => {
 
   res.json({
     formats: listFormats(),
+    styles: listStyles(),
     toolchain: tools,
     providers: {
       script: describe(scriptProviderNames(), env.chains.script),

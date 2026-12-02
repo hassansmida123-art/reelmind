@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Video, STATUS } from '../models/Video.js';
 import { FORMATS } from '../pipeline/formats.js';
+import { STYLES, DEFAULT_STYLE } from '../pipeline/styles.js';
 import { publicUrl, remove } from '../storage/index.js';
 import { makeLogger } from '../utils/logger.js';
 
@@ -12,6 +13,7 @@ const present = (v) => ({
   prompt: v.prompt,
   title: v.title,
   format: v.format,
+  style: v.style,
   targetSeconds: v.targetSeconds,
   language: v.language,
   subtitles: v.subtitles,
@@ -47,13 +49,16 @@ const present = (v) => ({
 const badId = (id) => !mongoose.Types.ObjectId.isValid(id);
 
 export async function createVideo(req, res) {
-  const { prompt, format, targetSeconds, language, subtitles } = req.body ?? {};
+  const { prompt, format, style, targetSeconds, language, subtitles } = req.body ?? {};
 
   if (typeof prompt !== 'string' || prompt.trim().length < 3) {
     return res.status(400).json({ error: 'prompt must be at least 3 characters' });
   }
   if (format && !FORMATS[format]) {
     return res.status(400).json({ error: `format must be one of: ${Object.keys(FORMATS).join(', ')}` });
+  }
+  if (style && !STYLES[style]) {
+    return res.status(400).json({ error: `style must be one of: ${Object.keys(STYLES).join(', ')}` });
   }
 
   const seconds = Number(targetSeconds ?? 45);
@@ -64,6 +69,7 @@ export async function createVideo(req, res) {
   const video = await Video.create({
     prompt: prompt.trim(),
     format: format ?? '9:16',
+    style: style ?? DEFAULT_STYLE,
     targetSeconds: Math.round(seconds),
     language: (language ?? 'en').slice(0, 5),
     subtitles: subtitles !== false,

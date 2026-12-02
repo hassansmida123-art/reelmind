@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import StylePicker from './StylePicker.jsx';
 
 const EXAMPLES = [
   'why cats purr',
@@ -7,9 +8,10 @@ const EXAMPLES = [
   '3 habits that quietly ruin your sleep',
 ];
 
-export default function PromptForm({ formats, onSubmit, busy }) {
+export default function PromptForm({ formats, styles, onSubmit, busy }) {
   const [prompt, setPrompt] = useState('');
   const [format, setFormat] = useState('9:16');
+  const [style, setStyle] = useState('realistic');
   const [targetSeconds, setTargetSeconds] = useState(45);
   const [language, setLanguage] = useState('en');
   const [subtitles, setSubtitles] = useState(true);
@@ -17,7 +19,7 @@ export default function PromptForm({ formats, onSubmit, busy }) {
   const submit = (e) => {
     e.preventDefault();
     if (prompt.trim().length < 3) return;
-    onSubmit({ prompt: prompt.trim(), format, targetSeconds, language, subtitles });
+    onSubmit({ prompt: prompt.trim(), format, style, targetSeconds, language, subtitles });
   };
 
   return (
@@ -62,6 +64,8 @@ export default function PromptForm({ formats, onSubmit, busy }) {
           </div>
         </label>
       </div>
+
+      <StylePicker styles={styles} value={style} onChange={setStyle} disabled={busy} />
 
       <div className="field-row">
         <label className="field">

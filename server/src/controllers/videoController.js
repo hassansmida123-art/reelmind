@@ -1,0 +1,119 @@
+import mongoose from 'mongoose';
+import { Video, STATUS } from '../models/Video.js';
+import { FORMATS } from '../pipeline/formats.js';
+import { publicUrl, remove } from '../storage/index.js';
+import { makeLogger } from '../utils/logger.js';
+
+const log = makeLogger('api');
+
+/** Shape a document for the client, swapping storage keys for URLs. */
+const present = (v) => ({
+  id: v._id,
+  prompt: v.prompt,
+  title: v.title,
+  format: v.format,
+  targetSeconds: v.targetSeconds,
+  language: v.language,
+  subtitles: v.subtitles,
+
+  status: v.status,
+  progress: v.progress,
+  error: v.error,
+  attempts: v.attempts,
+
+  videoUrl: publicUrl(v.videoPath),
+  thumbnailUrl: publicUrl(v.thumbnailPath),
+  durationSec: v.durationSec,
+  sizeBytes: v.sizeBytes,
+
+  scriptProvider: v.scriptProvider,
+  scenes: v.scenes.map((s) => ({
+    index: s.index,
+    narration: s.narration,
+    imagePrompt: s.imagePrompt,
+    onScreenText: s.onScreenText,
+    imageUrl: publicUrl(s.imagePath),
+    audioUrl: publicUrl(s.audioPath),
+    durationSec: s.durationSec,
+    imageProvider: s.imageProvider,
+    voiceProvider: s.voiceProvider,
+  })),
+
+  log: v.log.slice(-40),
+  createdAt: v.createdAt,
+  finishedAt: v.finishedAt,
+});
+
+const badId = (id) => !mongoose.Types.ObjectId.isValid(id);
+
+export async function createVideo(req, res) {
+  const { prompt, format, targetSeconds, language, subtitles } = req.body ?? {};
+
+  if (typeof prompt !== 'string' || prompt.trim().length < 3) {
+    return res.status(400).json({ error: 'prompt must be at least 3 characters' });
+  }
+  if (format && !FORMATS[format]) {
+    return res.status(400).json({ error: `format must be one of: ${Object.keys(FORMATS).join(', ')}` });
+  }
+
+  const seconds = Number(targetSeconds ?? 45);
+  if (!Number.isFinite(seconds) || seconds < 10 || seconds > 180) {
+    return res.status(400).json({ error: 'targetSeconds must be between 10 and 180' });
+  }
+
+  const video = await Video.create({
+    prompt: prompt.trim(),
+    format: format ?? '9:16',
+    targetSeconds: Math.round(seconds),
+    language: (language ?? 'en').slice(0, 5),
+    subtitles: subtitles !== false,
+    status: STATUS.QUEUED,
+  });
+
+  log.ok(`queued ${video._id}`);
+  // 202: accepted, not finished. The client polls GET /api/videos/:id.
+  return res.status(202).json(present(video));
+}
+
+export async function listVideos(req, res) {
+  const limit = Math.min(Number(req.query.limit ?? 30), 100);
+  const videos = await Video.find().sort({ createdAt: -1 }).limit(limit);
+  return res.json({ count: videos.length, videos: videos.map(present) });
+}
+
+export async function getVideo(req, res) {
+  if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
+  const video = await Video.findById(req.params.id);
+  if (!video) return res.status(404).json({ error: 'not found' });
+  return res.json(present(video));
+}
+
+export async function deleteVideo(req, res) {
+  if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
+  const video = await Video.findById(req.params.id);
+  if (!video) return res.status(404).json({ error: 'not found' });
+
+  for (const key of [video.videoPath, video.thumbnailPath, ...video.scenes.flatMap((s) => [s.imagePath, s.audioPath])]) {
+    if (key) await remove(key);
+  }
+  await video.deleteOne();
+
+  log.info(`deleted ${req.params.id}`);
+  return res.status(204).end();
+}
+
+export async function retryVideo(req, res) {
+  if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
+  const video = await Video.findById(req.params.id);
+  if (!video) return res.status(404).json({ error: 'not found' });
+  if (video.status === STATUS.DONE) return res.status(409).json({ error: 'already finished' });
+
+  video.status = STATUS.QUEUED;
+  video.progress = 0;
+  video.error = null;
+  video.attempts = 0;
+  video.pushLog('info', 'queued', 'retry requested');
+  await video.save();
+
+  return res.status(202).json(present(video));
+}

@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+*/node_modules/
+
+# secrets — never commit real keys
+.env
+.env.local
+*/.env
+*/.env.local
+
+# generated media (regenerable, large)
+server/storage/images/*
+server/storage/audio/*
+server/storage/videos/*
+server/storage/tmp/*
+!server/storage/**/.gitkeep
+
+# build output
+client/dist/
+client/.vite/
+
+# logs
+*.log
+npm-debug.log*
+
+# os / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/

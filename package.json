@@ -1,0 +1,18 @@
+{
+  "name": "reelmind",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MERN app that generates narrated AI videos from a text prompt",
+  "scripts": {
+    "dev": "concurrently -n server,client -c magenta,cyan \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "start": "npm --prefix server start",
+    "build": "npm --prefix client run build",
+    "doctor": "npm --prefix server run doctor",
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

@@ -1,0 +1,104 @@
+import { useState } from 'react';
+
+const EXAMPLES = [
+  'why cats purr',
+  'how the Sahara desert was once green',
+  'the physics behind why the sky is blue',
+  '3 habits that quietly ruin your sleep',
+];
+
+export default function PromptForm({ formats, onSubmit, busy }) {
+  const [prompt, setPrompt] = useState('');
+  const [format, setFormat] = useState('9:16');
+  const [targetSeconds, setTargetSeconds] = useState(45);
+  const [language, setLanguage] = useState('en');
+  const [subtitles, setSubtitles] = useState(true);
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (prompt.trim().length < 3) return;
+    onSubmit({ prompt: prompt.trim(), format, targetSeconds, language, subtitles });
+  };
+
+  return (
+    <form className="card prompt-form" onSubmit={submit}>
+      <label className="field">
+        <span className="field-label">What should the video be about?</span>
+        <textarea
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          placeholder="e.g. why cats purr"
+          rows={3}
+          maxLength={2000}
+          disabled={busy}
+        />
+      </label>
+
+      <div className="examples">
+        {EXAMPLES.map((ex) => (
+          <button key={ex} type="button" className="chip" onClick={() => setPrompt(ex)} disabled={busy}>
+            {ex}
+          </button>
+        ))}
+      </div>
+
+      <div className="field-row">
+        <label className="field">
+          <span className="field-label">Format</span>
+          <div className="format-picker">
+            {(formats ?? []).map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                className={`format-option ${format === f.key ? 'is-active' : ''}`}
+                onClick={() => setFormat(f.key)}
+                disabled={busy}
+              >
+                <span className={`format-shape shape-${f.key.replace(':', '-')}`} />
+                <strong>{f.key}</strong>
+                <small>{f.width}&times;{f.height}</small>
+              </button>
+            ))}
+          </div>
+        </label>
+      </div>
+
+      <div className="field-row">
+        <label className="field">
+          <span className="field-label">Length — {targetSeconds}s</span>
+          <input
+            type="range"
+            min={15}
+            max={120}
+            step={5}
+            value={targetSeconds}
+            onChange={(e) => setTargetSeconds(Number(e.target.value))}
+            disabled={busy}
+          />
+        </label>
+
+        <label className="field field-narrow">
+          <span className="field-label">Language</span>
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={busy}>
+            <option value="en">English</option>
+            <option value="fr">Français</option>
+          </select>
+        </label>
+      </div>
+
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={subtitles}
+          onChange={(e) => setSubtitles(e.target.checked)}
+          disabled={busy}
+        />
+        <span>Burn subtitles into the video</span>
+      </label>
+
+      <button className="btn btn-primary btn-lg" type="submit" disabled={busy || prompt.trim().length < 3}>
+        {busy ? 'Generating…' : 'Generate video'}
+      </button>
+    </form>
+  );
+}

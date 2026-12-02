@@ -1,0 +1,63 @@
+/**
+ * All server access lives here. Vite proxies /api and /media to the
+ * Express server in dev, so the browser only ever sees one origin.
+ */
+
+const BASE = '/api';
+
+async function request(path, options = {}) {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+
+  if (res.status === 204) return null;
+
+  const text = await res.text();
+  let data;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    throw new Error(`server returned non-JSON: ${text.slice(0, 120)}`);
+  }
+
+  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+  return data;
+}
+
+export const api = {
+  meta: () => request('/meta'),
+  health: () => request('/health'),
+
+  createVideo: (body) => request('/videos', { method: 'POST', body: JSON.stringify(body) }),
+  listVideos: () => request('/videos'),
+  getVideo: (id) => request(`/videos/${id}`),
+  deleteVideo: (id) => request(`/videos/${id}`, { method: 'DELETE' }),
+  retryVideo: (id) => request(`/videos/${id}/retry`, { method: 'POST' }),
+};
+
+export const TERMINAL = ['done', 'failed'];
+export const isTerminal = (status) => TERMINAL.includes(status);
+
+export const STEP_LABELS = {
+  queued: 'Waiting in queue',
+  scripting: 'Writing the script',
+  imaging: 'Generating images',
+  voicing: 'Recording narration',
+  assembling: 'Rendering video',
+  done: 'Finished',
+  failed: 'Failed',
+};
+
+export function formatBytes(n) {
+  if (!n) return '—';
+  const mb = n / 1024 / 1024;
+  return mb < 1 ? `${Math.round(n / 1024)} KB` : `${mb.toFixed(1)} MB`;
+}
+
+export function formatDuration(s) {
+  if (!s) return '—';
+  const m = Math.floor(s / 60);
+  const sec = Math.round(s % 60);
+  return m > 0 ? `${m}:${String(sec).padStart(2, '0')}` : `${sec}s`;
+}

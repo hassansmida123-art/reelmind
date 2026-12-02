@@ -1,0 +1,20 @@
+{
+  "name": "reelmind-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ReelMind API + AI video rendering pipeline",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "node src/index.js",
+    "worker": "node src/pipeline/worker.js --standalone",
+    "doctor": "node src/utils/doctor.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.2.1",
+    "mongoose": "^8.20.1"
+  }
+}

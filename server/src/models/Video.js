@@ -1,0 +1,110 @@
+import mongoose from 'mongoose';
+
+/**
+ * A video is also its own job record. The pipeline advances `status`
+ * and appends to `log`, and the client polls GET /api/videos/:id to
+ * watch progress. Renders take 1-4 minutes, so nothing here can
+ * happen inside a single HTTP request.
+ */
+
+export const STATUS = {
+  QUEUED: 'queued',
+  SCRIPTING: 'scripting',
+  IMAGING: 'imaging',
+  VOICING: 'voicing',
+  ASSEMBLING: 'assembling',
+  DONE: 'done',
+  FAILED: 'failed',
+};
+
+/** Ordered for progress-bar math on the client. */
+export const STATUS_ORDER = [
+  STATUS.QUEUED,
+  STATUS.SCRIPTING,
+  STATUS.IMAGING,
+  STATUS.VOICING,
+  STATUS.ASSEMBLING,
+  STATUS.DONE,
+];
+
+const sceneSchema = new mongoose.Schema(
+  {
+    index: { type: Number, required: true },
+    narration: { type: String, required: true, trim: true },
+    imagePrompt: { type: String, required: true, trim: true },
+    onScreenText: { type: String, default: '', trim: true },
+
+    imagePath: { type: String, default: null },
+    audioPath: { type: String, default: null },
+    clipPath: { type: String, default: null },
+
+    // Measured from the rendered audio with ffprobe — this is what
+    // drives how long the still image stays on screen.
+    durationSec: { type: Number, default: null },
+
+    imageProvider: { type: String, default: null },
+    voiceProvider: { type: String, default: null },
+  },
+  { _id: false },
+);
+
+const logSchema = new mongoose.Schema(
+  {
+    at: { type: Date, default: Date.now },
+    level: { type: String, enum: ['info', 'warn', 'error'], default: 'info' },
+    step: { type: String, default: '' },
+    message: { type: String, default: '' },
+  },
+  { _id: false },
+);
+
+const videoSchema = new mongoose.Schema(
+  {
+    // --- request ---
+    prompt: { type: String, required: true, trim: true, maxlength: 2000 },
+    format: { type: String, enum: ['9:16', '16:9'], default: '9:16' },
+    targetSeconds: { type: Number, default: 45, min: 10, max: 180 },
+    language: { type: String, default: 'en' },
+    subtitles: { type: Boolean, default: true },
+
+    // Reserved so auth drops in later without a migration.
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+
+    // --- generated ---
+    title: { type: String, default: '' },
+    scenes: { type: [sceneSchema], default: [] },
+    scriptProvider: { type: String, default: null },
+
+    // --- output ---
+    videoPath: { type: String, default: null },
+    thumbnailPath: { type: String, default: null },
+    durationSec: { type: Number, default: null },
+    sizeBytes: { type: Number, default: null },
+
+    // --- job state ---
+    status: { type: String, enum: Object.values(STATUS), default: STATUS.QUEUED, index: true },
+    progress: { type: Number, default: 0, min: 0, max: 100 },
+    error: { type: String, default: null },
+    attempts: { type: Number, default: 0 },
+    startedAt: { type: Date, default: null },
+    finishedAt: { type: Date, default: null },
+    log: { type: [logSchema], default: [] },
+  },
+  { timestamps: true },
+);
+
+videoSchema.index({ status: 1, createdAt: 1 });
+
+videoSchema.methods.pushLog = function pushLog(level, step, message) {
+  this.log.push({ level, step, message });
+  if (this.log.length > 200) this.log = this.log.slice(-200);
+  return this;
+};
+
+videoSchema.virtual('isTerminal').get(function isTerminal() {
+  return this.status === STATUS.DONE || this.status === STATUS.FAILED;
+});
+
+videoSchema.set('toJSON', { virtuals: true });
+
+export const Video = mongoose.model('Video', videoSchema);

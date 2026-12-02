@@ -1,0 +1,193 @@
+# ReelMind
+
+A MERN web app that turns a one-line prompt into a narrated video with images,
+subtitles and motion — built on free AI tiers.
+
+```
+  prompt ──▶ SCRIPT AI ──▶ IMAGE AI ──▶ VOICE AI ──▶ FFMPEG ──▶ final.mp4
+             (Gemini)      (Cloudflare)  (ElevenLabs)  (assembly)
+```
+
+Supports both **9:16** (Shorts / Reels / TikTok) and **16:9** (YouTube).
+
+---
+
+## Quick start
+
+Prerequisites: Node 18+, MongoDB running locally, FFmpeg on PATH.
+
+```bash
+npm run install:all     # root + server + client
+cp .env.example server/.env
+npm run doctor          # check ffmpeg, mongo, fonts, providers
+npm run dev             # API on :5000, UI on :5173
+```
+
+Open <http://localhost:5173>.
+
+**It works with no API keys at all.** The offline providers produce a real,
+playable MP4 with real narration so the pipeline can be built and tested
+before any account exists. Add keys to upgrade each stage independently.
+
+---
+
+## How it works
+
+### The pipeline
+
+Four steps, in `server/src/pipeline/steps/`:
+
+| Step | File | What it does |
+|---|---|---|
+| 1 | `1-script.js` | Prompt → structured JSON scene list (narration + image prompt per scene) |
+| 2 | `2-images.js` | One still image per scene |
+| 3 | `3-voice.js`  | One narration clip per scene, duration measured with `ffprobe` |
+| 4 | `4-assemble.js` | Ken Burns motion, burned-in captions, concat, mux |
+
+**Why audio is generated per scene, not as one file.** Each clip's measured
+length is what decides how long its still image stays on screen. One combined
+audio file would leave nothing to synchronise against.
+
+### Why there is a job queue
+
+A render takes one to four minutes. That is far longer than a browser or a
+reverse proxy will hold an HTTP request open, so `POST /api/videos` returns
+**202 Accepted** immediately with a job id, and the client polls
+`GET /api/videos/:id` until the status is terminal.
+
+The job *is* the video document in MongoDB — `status`, `progress`, `error` and
+a `log` array all live on it. The worker claims jobs with a single
+`findOneAndUpdate`, which is what makes it safe to run more than one worker
+process later.
+
+### Provider fallback
+
+Each stage runs an ordered chain and falls through on failure:
+
+```
+SCRIPT_PROVIDERS=gemini,groq,openrouter,mock
+IMAGE_PROVIDERS=cloudflare,pollinations,mock
+VOICE_PROVIDERS=elevenlabs,sapi,mock
+```
+
+One mechanism covers three separate problems: a provider out of free quota, a
+provider that is down, and a provider with no key configured yet.
+
+> **Note on quota.** This falls back across *different providers*, never across
+> multiple accounts of the same one. Rotating keys to get past a single
+> vendor's rate limit breaks their terms of service and risks every linked
+> account. Using a different vendor instead does not.
+
+Add a new OpenAI-compatible vendor (Together, Cerebras, local Ollama) by adding
+a config entry in `providers/script/index.js` — not a new file.
+
+---
+
+## Providers
+
+| Stage | Provider | Key needed | Notes |
+|---|---|---|---|
+| Script | `gemini` | `GEMINI_API_KEY` | Free tier, native structured output |
+| Script | `groq` | `GROQ_API_KEY` | Free tier, very fast |
+| Script | `openrouter` | `OPENROUTER_API_KEY` | Has `:free` models |
+| Script | `mock` | — | Offline template, deterministic |
+| Image | `cloudflare` | account id + token | Workers AI, daily free allocation |
+| Image | `pollinations` | — | Keyless, no uptime guarantee |
+| Image | `mock` | — | FFmpeg-drawn placeholder, fully offline |
+| Voice | `elevenlabs` | `ELEVENLABS_API_KEY` | Best quality, **very small free tier** |
+| Voice | `sapi` | — | Windows built-in TTS, offline, unlimited |
+| Voice | `mock` | — | Correctly-timed silence, never fails |
+
+### Budget warning: ElevenLabs
+
+The free tier is on the order of ten minutes of audio **per month**, and every
+test render spends from it. A single afternoon of iterating will exhaust it.
+
+Develop with `sapi`, then switch to `elevenlabs` for the final render:
+
+```bash
+VOICE_PROVIDERS=sapi,mock          # while building
+VOICE_PROVIDERS=elevenlabs,sapi    # for the demo
+```
+
+Check their current limits and licence terms before using output beyond
+coursework.
+
+---
+
+## API
+
+| Method | Route | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Mongo + worker status |
+| `GET` | `/api/meta` | Formats, toolchain, which providers are usable |
+| `POST` | `/api/videos` | Queue a render → `202` + job id |
+| `GET` | `/api/videos` | List |
+| `GET` | `/api/videos/:id` | Poll one job |
+| `POST` | `/api/videos/:id/retry` | Requeue a failed job |
+| `DELETE` | `/api/videos/:id` | Delete job and its media |
+
+Generated media is served from `/media/<bucket>/<file>`.
+
+---
+
+## Project layout
+
+```
+server/
+  src/
+    config/env.js          all configuration, one place
+    models/Video.js        job + result document
+    providers/
+      chain.js             the fallback runner
+      script/ image/ voice/
+    pipeline/
+      worker.js            claim → run → save
+      steps/               the four stages
+      formats.js           9:16 and 16:9 presets
+    storage/index.js       local disk now, R2 later
+    routes/ controllers/
+  scripts/sapi-tts.ps1     offline Windows TTS
+client/
+  src/
+    api/client.js          every server call
+    hooks/usePolling.js    job watching
+    components/
+```
+
+---
+
+## Two FFmpeg gotchas worth knowing
+
+Both cost real debugging time and are commented in `4-assemble.js`:
+
+1. **Windows font paths must be escaped inside filters.**
+   `C:\Windows\Fonts\arial.ttf` becomes `C\:/Windows/Fonts/arial.ttf`, or the
+   filter parser reads `C:` as the start of a new option. Caption *text* is
+   passed via `textfile=` so quotes and apostrophes never need escaping at all.
+
+2. **Inside `drawbox`, `w`/`h` are the box's own dimensions, not the frame's.**
+   The frame is `iw`/`ih`. Using `h` silently clamps the box to the top of the
+   picture instead of placing it at the bottom.
+
+---
+
+## Roadmap
+
+- [ ] User accounts (the `owner` field on `Video` is already reserved)
+- [ ] Background music track with ducking under narration
+- [ ] Word-level subtitle timing instead of one caption per scene
+- [ ] Cloudflare R2 storage driver
+- [ ] Deployment (needs a container host — serverless cannot run FFmpeg)
+
+## Troubleshooting
+
+Run `npm run doctor` first. It reports FFmpeg, MongoDB, the caption font, and
+which provider each stage will actually use.
+
+| Symptom | Cause |
+|---|---|
+| Every video is a coloured gradient | No image key — `mock` is being used |
+| No sound | `mock` voice provider; install a key or use `sapi` on Windows |
+| `ECONNREFUSED 27017` | MongoDB is not running |
+| Captions missing | No TTF font found; `doctor` will say so |

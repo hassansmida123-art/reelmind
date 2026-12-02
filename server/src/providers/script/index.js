@@ -28,8 +28,9 @@ const registry = {
 };
 
 /** @returns {Promise<{result:{title:string,scenes:Array},provider:string}>} */
-export function generateScript(args, onAttempt) {
-  return runChain({ kind: 'script', order: env.chains.script, registry, args, onAttempt });
+export function generateScript(args, onAttempt, opts) {
+  const order = opts?.order ?? env.chains.script;
+  return runChain({ kind: 'script', order, registry, args, onAttempt });
 }
 
 export const scriptProviderNames = () => Object.keys(registry);

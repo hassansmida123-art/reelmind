@@ -11,8 +11,9 @@ const registry = {
 };
 
 /** @returns {Promise<{result:{buffer:Buffer,ext:string},provider:string}>} */
-export function generateImage(args, onAttempt) {
-  return runChain({ kind: 'image', order: env.chains.image, registry, args, onAttempt });
+export function generateImage(args, onAttempt, opts) {
+  const order = opts?.order ?? env.chains.image;
+  return runChain({ kind: 'image', order, registry, args, onAttempt });
 }
 
 export const imageProviderNames = () => Object.keys(registry);

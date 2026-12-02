@@ -47,7 +47,9 @@ export const env = {
   cloudflare: {
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? '',
     apiToken: process.env.CLOUDFLARE_API_TOKEN ?? '',
-    model: process.env.CLOUDFLARE_IMAGE_MODEL ?? '@cf/black-forest-labs/flux-1-schnell',
+    // Default to a model that honours width/height. flux-1-schnell is faster
+    // but only emits 1024x1024, which has to be cropped hard for 9:16.
+    model: process.env.CLOUDFLARE_IMAGE_MODEL ?? '@cf/leonardo/lucid-origin',
   },
   elevenlabs: {
     apiKey: process.env.ELEVENLABS_API_KEY ?? '',

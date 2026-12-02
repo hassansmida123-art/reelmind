@@ -9,7 +9,8 @@
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
     "worker": "node src/pipeline/worker.js --standalone",
-    "doctor": "node src/utils/doctor.js"
+    "doctor": "node src/utils/doctor.js",
+    "test:providers": "node scripts/test-providers.mjs"
   },
   "dependencies": {
     "cors": "^2.8.5",

@@ -11,8 +11,9 @@ const registry = {
 };
 
 /** @returns {Promise<{result:{buffer:Buffer,ext:string},provider:string}>} */
-export function generateVoice(args, onAttempt) {
-  return runChain({ kind: 'voice', order: env.chains.voice, registry, args, onAttempt });
+export function generateVoice(args, onAttempt, opts) {
+  const order = opts?.order ?? env.chains.voice;
+  return runChain({ kind: 'voice', order, registry, args, onAttempt });
 }
 
 export const voiceProviderNames = () => Object.keys(registry);

@@ -91,12 +91,48 @@ a config entry in `providers/script/index.js` — not a new file.
 | Script | `groq` | `GROQ_API_KEY` | Free tier, very fast |
 | Script | `openrouter` | `OPENROUTER_API_KEY` | Has `:free` models |
 | Script | `mock` | — | Offline template, deterministic |
-| Image | `cloudflare` | account id + token | Workers AI, daily free allocation |
+| Image | `cloudflare` | account id + token | Workers AI, daily free allocation. **Verified working.** |
 | Image | `pollinations` | — | Keyless, no uptime guarantee |
 | Image | `mock` | — | FFmpeg-drawn placeholder, fully offline |
-| Voice | `elevenlabs` | `ELEVENLABS_API_KEY` | Best quality, **very small free tier** |
+| Voice | `elevenlabs` | `ELEVENLABS_API_KEY` | Best quality, **very small free tier**, see caveat below |
 | Voice | `sapi` | — | Windows built-in TTS, offline, unlimited |
 | Voice | `mock` | — | Correctly-timed silence, never fails |
+
+### Choosing a Cloudflare image model
+
+Not all Workers AI image models take `width`/`height`, and it changes the output:
+
+| Model | Aspect control | Notes |
+|---|---|---|
+| `@cf/leonardo/lucid-origin` | yes | **default** — strong contrast, reads well on a phone |
+| `@cf/leonardo/phoenix-1.0` | yes | softer, more muted |
+| `@cf/black-forest-labs/flux-1-schnell` | **no** | faster, but always 1024x1024 |
+
+`flux-1-schnell` rejects `width`/`height` outright and only emits squares, so
+a 9:16 render has to crop away about 43% of the frame. The provider detects
+the model family and sends the right payload either way.
+
+The SDXL models that most tutorials reference (`stable-diffusion-xl-base-1.0`,
+`stable-diffusion-xl-lightning`) were **deprecated on 2026-11-20** and now
+return HTTP 410. List what is actually live for your account with:
+
+```bash
+curl -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN"   "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/ai/models/search?per_page=200"
+```
+
+### ElevenLabs on a free account
+
+Two separate things block the free tier, and they produce different errors:
+
+- **HTTP 402 `paid_plan_required`** — "Free users cannot use library voices via
+  the API." The default voice id in `.env.example` is a Voice Library voice.
+  Pick a voice from your own VoiceLab instead and set `ELEVENLABS_VOICE_ID`.
+- **HTTP 401 `missing_permissions`** — API keys are scoped. A key without
+  `voices_read` cannot list voices and one without `user_read` cannot report
+  remaining quota. Regenerate the key with those scopes ticked.
+
+Until that is sorted the chain falls through to `sapi`, so renders still
+finish with narration.
 
 ### Budget warning: ElevenLabs
 
@@ -191,3 +227,11 @@ which provider each stage will actually use.
 | No sound | `mock` voice provider; install a key or use `sapi` on Windows |
 | `ECONNREFUSED 27017` | MongoDB is not running |
 | Captions missing | No TTF font found; `doctor` will say so |
+| Cloudflare `HTTP 410` | Model deprecated — list live models (see above) |
+| Cloudflare `HTTP 400` width/height | Model does not accept dimensions; use a Leonardo model |
+| ElevenLabs `HTTP 402` | Free tier cannot use Voice Library voices |
+| ElevenLabs `HTTP 401` | API key missing `voices_read` / `user_read` scope |
+
+Run `npm run test:providers` to hit every configured provider once and see
+exactly which respond. It is frugal with ElevenLabs characters and prints the
+remaining quota when the key can read it.

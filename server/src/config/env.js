@@ -17,6 +17,33 @@ const list = (raw, fallback) =>
 const bool = (raw, fallback = false) =>
   raw === undefined ? fallback : /^(1|true|yes|on)$/i.test(raw);
 
+/**
+ * Gather every Cloudflare account configured in .env.
+ *
+ * The unsuffixed pair is account 1; numbered suffixes extend it:
+ *   CLOUDFLARE_ACCOUNT_ID  / CLOUDFLARE_API_TOKEN
+ *   CLOUDFLARE_ACCOUNT_ID2 / CLOUDFLARE_API_TOKEN2
+ *   ...up to 9
+ *
+ * Note this is free-tier capacity pooling across separate accounts, which
+ * most providers' terms prohibit and which risks every linked account
+ * being closed together. It is here because it was asked for; the safer
+ * way to add capacity is another vendor in IMAGE_PROVIDERS.
+ */
+function collectCloudflareAccounts() {
+  const accounts = [];
+
+  for (const suffix of ['', '2', '3', '4', '5', '6', '7', '8', '9']) {
+    const id = (process.env[`CLOUDFLARE_ACCOUNT_ID${suffix}`] ?? '').trim();
+    const token = (process.env[`CLOUDFLARE_API_TOKEN${suffix}`] ?? '').trim();
+    if (id && token) {
+      accounts.push({ label: `cf${suffix || '1'}`, id, token });
+    }
+  }
+
+  return accounts;
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 5000),
@@ -50,6 +77,7 @@ export const env = {
     // Default to a model that honours width/height. flux-1-schnell is faster
     // but only emits 1024x1024, which has to be cropped hard for 9:16.
     model: process.env.CLOUDFLARE_IMAGE_MODEL ?? '@cf/leonardo/lucid-origin',
+    accounts: collectCloudflareAccounts(),
   },
   elevenlabs: {
     apiKey: process.env.ELEVENLABS_API_KEY ?? '',
@@ -75,7 +103,7 @@ export const providerConfigured = {
   gemini: () => Boolean(env.gemini.apiKey),
   groq: () => Boolean(env.groq.apiKey),
   openrouter: () => Boolean(env.openrouter.apiKey),
-  cloudflare: () => Boolean(env.cloudflare.accountId && env.cloudflare.apiToken),
+  cloudflare: () => env.cloudflare.accounts.length > 0,
   pollinations: () => true, // keyless public endpoint
   elevenlabs: () => Boolean(env.elevenlabs.apiKey),
   mock: () => true,

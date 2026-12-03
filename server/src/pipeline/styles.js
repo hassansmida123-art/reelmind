@@ -34,9 +34,13 @@ export const STYLES = {
     label: 'Stickman',
     blurb: 'Simple doodle figures',
     emoji: '🏃',
+    // "childlike" was removed as a precaution: Cloudflare's safety classifier
+    // rejected two stickman scenes as NSFW and words pairing a child with a
+    // drawn figure are a common trigger. NOT confirmed as the cause — the
+    // quota ran out before it could be isolated. See TODO in the README.
     suffix:
       'simple black stick figure doodle on a plain white background, thick black marker ' +
-      'lines, minimal childlike drawing, flat, no shading, no color, no text, no watermark',
+      'lines, minimal hand-drawn line art, flat, no shading, no color, no text, no watermark',
     negative:
       'photo, photorealistic, 3d render, detailed, shading, gradient, color, text, watermark',
     scriptHint:

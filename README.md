@@ -144,6 +144,41 @@ return HTTP 410. List what is actually live for your account with:
 curl -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN"   "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/ai/models/search?per_page=200"
 ```
 
+### Multiple Cloudflare accounts
+
+The free allocation is **10,000 neurons per account per day**, resetting at
+00:00 UTC. One ~5-scene video plus a little testing spends it.
+
+Extra accounts use a numeric suffix and are tried in order:
+
+```
+CLOUDFLARE_ACCOUNT_ID=...    CLOUDFLARE_API_TOKEN=...
+CLOUDFLARE_ACCOUNT_ID2=...   CLOUDFLARE_API_TOKEN2=...
+```
+
+An account that reports "out of neurons" is skipped for the rest of the day
+rather than re-probed on every scene, and one whose token is rejected is
+skipped for the run. `GET /api/meta` reports the state of each.
+
+> Pooling free tiers across accounts is against most providers' terms and
+> risks every linked account being closed at once — which during a demo
+> would take all of them out together. A second vendor in `IMAGE_PROVIDERS`
+> adds capacity without that exposure.
+
+### Known issue: Cloudflare safety filter false positives
+
+Some benign stickman prompts are rejected with `code 3030`, *"Input prompt
+contains NSFW content"*. Observed on 2026-12-03: two scenes rejected on
+three consecutive attempts, while a near-identical prompt passed four times
+in a row. The trigger was **not** isolated before the daily quota ran out.
+
+Current mitigation: one automatic retry, then fall through to the next
+image provider. The word "childlike" was removed from the stickman style as
+a precaution, but is **unconfirmed** as the cause.
+
+**TODO:** with fresh quota, bisect the stickman suffix one clause at a time
+to find the actual trigger.
+
 ### ElevenLabs on a free account
 
 Two separate things block the free tier, and they produce different errors:

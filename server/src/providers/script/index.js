@@ -24,6 +24,17 @@ const registry = {
       extraHeaders: { 'X-Title': 'ReelMind' },
     })(args),
 
+  // OpenCode Zen — OpenAI-compatible gateway in front of ~70 models.
+  // Pay-as-you-go: returns 402 until the account has credit, and the
+  // "-free" models are app-only and return 429 over the API.
+  opencode: (args) =>
+    makeOpenAiCompatibleScript({
+      baseUrl: env.opencode.baseUrl,
+      apiKey: env.opencode.apiKey,
+      model: env.opencode.model,
+      label: 'opencode',
+    })(args),
+
   mock: mockScript,
 };
 

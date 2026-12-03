@@ -87,6 +87,17 @@ export async function assertOk(res, label) {
   }
   const hint =
     res.status === 429 ? ' (rate limited / out of free quota)' :
+    res.status === 402 ? ' (payment required)' :
     res.status === 401 || res.status === 403 ? ' (bad or missing API key)' : '';
-  throw new Error(`${label} HTTP ${res.status}${hint} ${body}`.trim());
+
+  // Providers bury the useful sentence in nested JSON; surface it when present.
+  let detail = body;
+  try {
+    const parsed = JSON.parse(body);
+    detail = parsed?.error?.message ?? parsed?.detail?.message ?? parsed?.message ?? body;
+  } catch {
+    /* not JSON, keep the raw text */
+  }
+
+  throw new Error(`${label} HTTP ${res.status}${hint} ${String(detail).slice(0, 220)}`.trim());
 }

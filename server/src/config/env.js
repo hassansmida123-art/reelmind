@@ -71,6 +71,15 @@ export const env = {
     apiKey: process.env.OPENROUTER_API_KEY ?? '',
     model: process.env.OPENROUTER_MODEL ?? 'meta-llama/llama-3.3-70b-instruct:free',
   },
+  // OpenCode Zen: one OpenAI-compatible endpoint fronting ~70 models.
+  // Models suffixed "-free" are reserved for the OpenCode app and return
+  // 429 over the API; everything else is pay-as-you-go and needs credit.
+  opencode: {
+    apiKey: process.env.OPENCODE_API_KEY ?? '',
+    model: process.env.OPENCODE_MODEL ?? 'gemini-3.5-flash-lite',
+    baseUrl: process.env.OPENCODE_BASE_URL ?? 'https://opencode.ai/zen/v1',
+  },
+
   cloudflare: {
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? '',
     apiToken: process.env.CLOUDFLARE_API_TOKEN ?? '',
@@ -103,6 +112,7 @@ export const providerConfigured = {
   gemini: () => Boolean(env.gemini.apiKey),
   groq: () => Boolean(env.groq.apiKey),
   openrouter: () => Boolean(env.openrouter.apiKey),
+  opencode: () => Boolean(env.opencode.apiKey),
   cloudflare: () => env.cloudflare.accounts.length > 0,
   pollinations: () => true, // keyless public endpoint
   elevenlabs: () => Boolean(env.elevenlabs.apiKey),

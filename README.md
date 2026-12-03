@@ -114,6 +114,7 @@ a config entry in `providers/script/index.js` — not a new file.
 | Script | `gemini` | `GEMINI_API_KEY` | Free tier, native structured output |
 | Script | `groq` | `GROQ_API_KEY` | Free tier, very fast |
 | Script | `openrouter` | `OPENROUTER_API_KEY` | Has `:free` models |
+| Script | `opencode` | `OPENCODE_API_KEY` | OpenCode Zen gateway, ~70 models. **Pay-as-you-go** |
 | Script | `mock` | — | Offline template, deterministic |
 | Image | `cloudflare` | account id + token | Workers AI, daily free allocation. **Verified working.** |
 | Image | `pollinations` | — | **Returned HTTP 402 as of 2026-12-02** — appears to require auth now |
@@ -121,6 +122,29 @@ a config entry in `providers/script/index.js` — not a new file.
 | Voice | `elevenlabs` | `ELEVENLABS_API_KEY` | Best quality, **very small free tier**, see caveat below |
 | Voice | `sapi` | — | Windows built-in TTS, offline, unlimited |
 | Voice | `mock` | — | Correctly-timed silence, never fails |
+
+### OpenCode Zen
+
+`https://opencode.ai/zen/v1` is one OpenAI-compatible endpoint in front of
+roughly seventy models — Claude, GPT, Gemini, DeepSeek, Grok, Qwen, Mistral
+and others — so it drops straight into the existing adapter. Set
+`OPENCODE_MODEL` to any id from `GET /v1/models`.
+
+Two things to know before relying on it:
+
+- **It is pay-as-you-go.** With no credit every request returns HTTP 402
+  (*"Insufficient balance"*), and the chain falls through to the next
+  provider.
+- **The `-free` models are not free over the API.** Ids ending in `-free`
+  return HTTP 429: *"Free models work in OpenCode; subscribe to OpenCode Go
+  to keep going."* They are reserved for the OpenCode app, and an OpenCode
+  Go subscription does not cover API calls.
+
+The catalogue also lists image models (`gemini-nano-banana-2.1`,
+`grok-imagine-image-2.0`, `gpt-image-2.5-sunburst`) and video models
+(`grok-imagine-video-1.5`). None are wired up yet — the image ones would be
+a natural second vendor for `IMAGE_PROVIDERS` once the account has credit,
+and would remove the Cloudflare daily-quota problem outright.
 
 ### Choosing a Cloudflare image model
 

@@ -234,13 +234,16 @@ Not all Workers AI image models take `width`/`height`, and it changes the output
 
 | Model | Aspect control | Notes |
 |---|---|---|
-| `@cf/leonardo/lucid-origin` | yes | **default** — strong contrast, reads well on a phone |
-| `@cf/leonardo/phoenix-1.0` | yes | softer, more muted |
-| `@cf/black-forest-labs/flux-1-schnell` | **no** | faster, but always 1024x1024 |
+| `@cf/black-forest-labs/flux-1-schnell` | **no** | **default** — ~77 neurons an image, but always 1024x1024 |
+| `@cf/leonardo/lucid-origin` | yes | strong contrast, reads well on a phone; ~1,420 neurons an image |
+| `@cf/leonardo/phoenix-1.0` | yes | softer, more muted; ~2,160 neurons an image |
 
 `flux-1-schnell` rejects `width`/`height` outright and only emits squares, so
 a 9:16 render has to crop away about 43% of the frame. The provider detects
-the model family and sends the right payload either way.
+the model family and sends the right payload either way, and for a non-square
+frame it also appends a composition hint asking for a centred subject with
+margin on all sides, so the crop takes empty space rather than the subject.
+The hint is skipped when the target frame is itself square.
 
 The SDXL models that most tutorials reference (`stable-diffusion-xl-base-1.0`,
 `stable-diffusion-xl-lightning`) were **deprecated on 2026-11-20** and now

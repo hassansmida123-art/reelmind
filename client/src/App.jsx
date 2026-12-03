@@ -96,7 +96,13 @@ export default function App() {
         {tab === 'create' ? (
           <div className="columns">
             <div className="col">
-              <PromptForm formats={meta?.formats} styles={meta?.styles} onSubmit={handleSubmit} busy={busy} />
+              <PromptForm
+                formats={meta?.formats}
+                styles={meta?.styles}
+                imageAvailability={meta?.imageAvailability}
+                onSubmit={handleSubmit}
+                busy={busy}
+              />
               {submitError && <p className="error-box">{submitError}</p>}
               <ProviderStatus meta={meta} />
             </div>

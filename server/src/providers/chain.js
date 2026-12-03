@@ -61,6 +61,31 @@ export async function runChain({ kind, order, registry, args, onAttempt }) {
   throw new AllProvidersFailed(kind, attempts);
 }
 
+/**
+ * Does a provider's failure mean "come back later" rather than "this is broken"?
+ *
+ * The distinction matters once the user can PICK a provider: being out of free
+ * quota is a wait, a missing key is a setup problem, and the UI should not
+ * word them the same way. Providers phrase it differently, so match on the
+ * vocabulary they all reach for rather than on any one provider's shape.
+ */
+export function isQuotaReason(text = '') {
+  return /quota|allocation|rate limit|rate-limit|too many requests|429|neuron|payment required|402|insufficient/i
+    .test(String(text));
+}
+
+/**
+ * A quota problem that money fixes rather than time.
+ *
+ * Worth separating from isQuotaReason: telling someone to wait for a daily
+ * reset when the account simply has no credits is advice that never comes
+ * true. Hugging Face answers 402 for an account with no credits at all.
+ */
+export function isPaymentReason(text = '') {
+  return /payment required|402|purchase|pre-paid|prepaid|subscribe|billing|insufficient (funds|balance|credit)/i
+    .test(String(text));
+}
+
 /** fetch with a timeout, so a hanging provider can't stall the whole job. */
 export async function fetchWithTimeout(url, options = {}, timeoutMs = 60_000) {
   const ctrl = new AbortController();
@@ -79,11 +104,20 @@ export async function fetchWithTimeout(url, options = {}, timeoutMs = 60_000) {
 /** Turn a non-2xx response into a useful error message. */
 export async function assertOk(res, label) {
   if (res.ok) return res;
+
+  // Only read the body when it is text. Some providers answer an error with
+  // an image or other binary payload, and its bytes used to end up quoted in
+  // the message the UI shows the user. The status and hint carry the meaning.
+  const contentType = res.headers?.get?.('content-type') ?? '';
+  const bodyIsText = /json|text|xml|plain|html/i.test(contentType) || contentType === '';
+
   let body = '';
-  try {
-    body = (await res.text()).slice(0, 300);
-  } catch {
-    /* ignore */
+  if (bodyIsText) {
+    try {
+      body = (await res.text()).slice(0, 300);
+    } catch {
+      /* ignore */
+    }
   }
   const hint =
     res.status === 429 ? ' (rate limited / out of free quota)' :

@@ -2,6 +2,9 @@ import mongoose from 'mongoose';
 import { Video, STATUS } from '../models/Video.js';
 import { FORMATS } from '../pipeline/formats.js';
 import { STYLES, DEFAULT_STYLE } from '../pipeline/styles.js';
+import {
+  AUTO_PROVIDER, imageProviderAvailability, imageProviderNames,
+} from '../providers/image/index.js';
 import { publicUrl, remove } from '../storage/index.js';
 import { makeLogger } from '../utils/logger.js';
 
@@ -17,6 +20,7 @@ const present = (v) => ({
   targetSeconds: v.targetSeconds,
   language: v.language,
   subtitles: v.subtitles,
+  imageProvider: v.imageProvider,
 
   status: v.status,
   progress: v.progress,
@@ -49,7 +53,9 @@ const present = (v) => ({
 const badId = (id) => !mongoose.Types.ObjectId.isValid(id);
 
 export async function createVideo(req, res) {
-  const { prompt, format, style, targetSeconds, language, subtitles } = req.body ?? {};
+  const {
+    prompt, format, style, targetSeconds, language, subtitles, imageProvider,
+  } = req.body ?? {};
 
   if (typeof prompt !== 'string' || prompt.trim().length < 3) {
     return res.status(400).json({ error: 'prompt must be at least 3 characters' });
@@ -66,6 +72,30 @@ export async function createVideo(req, res) {
     return res.status(400).json({ error: 'targetSeconds must be between 10 and 180' });
   }
 
+  // A chosen provider is checked HERE, before the job is queued. Finding out
+  // after the script step that the provider is out of quota wastes the script
+  // call and a minute of the user's time for an answer we already had.
+  const wantsAuto = !imageProvider || imageProvider === AUTO_PROVIDER;
+  let chosenProvider = null;
+
+  if (!wantsAuto) {
+    if (!imageProviderNames().includes(imageProvider)) {
+      return res.status(400).json({
+        error: `imageProvider must be "${AUTO_PROVIDER}" or one of: ${imageProviderNames().join(', ')}`,
+      });
+    }
+    const state = imageProviderAvailability().find((p) => p.name === imageProvider);
+    if (state && !state.available) {
+      return res.status(409).json({
+        error: `${imageProvider} is unavailable — ${state.reason}`,
+        provider: imageProvider,
+        reason: state.reason,
+        retryAt: state.retryAt ?? null,
+      });
+    }
+    chosenProvider = imageProvider;
+  }
+
   const video = await Video.create({
     prompt: prompt.trim(),
     format: format ?? '9:16',
@@ -73,6 +103,7 @@ export async function createVideo(req, res) {
     targetSeconds: Math.round(seconds),
     language: (language ?? 'en').slice(0, 5),
     subtitles: subtitles !== false,
+    imageProvider: chosenProvider,
     status: STATUS.QUEUED,
   });
 

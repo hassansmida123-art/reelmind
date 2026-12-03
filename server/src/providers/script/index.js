@@ -35,6 +35,29 @@ const registry = {
       label: 'opencode',
     })(args),
 
+  // OmniRoute — a gateway that runs on this machine and fans out to many
+  // upstream providers. Unreachable until the gateway is started, which
+  // the chain treats like any other failing provider.
+  omniroute: (args) =>
+    makeOpenAiCompatibleScript({
+      baseUrl: env.omniroute.baseUrl,
+      apiKey: env.omniroute.apiKey,
+      model: env.omniroute.model,
+      label: 'omniroute',
+    })(args),
+
+  // Ollama — a model running locally. The only provider here that has no
+  // quota to exhaust and needs no network, so it is the last line of
+  // defence before falling back to the template writer.
+  ollama: (args) =>
+    makeOpenAiCompatibleScript({
+      baseUrl: env.ollama.baseUrl,
+      apiKey: '', // local server, no auth
+      model: env.ollama.model,
+      label: 'ollama',
+      timeoutMs: env.ollama.timeoutMs,
+    })(args),
+
   mock: mockScript,
 };
 

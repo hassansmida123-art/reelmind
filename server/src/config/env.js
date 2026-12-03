@@ -44,6 +44,34 @@ function collectCloudflareAccounts() {
   return accounts;
 }
 
+/**
+ * Gather every Gemini key in .env, in the order they should be tried.
+ *
+ * Accepts both the plain name and numbered suffixes, because keys copied
+ * out of AI Studio one at a time naturally end up named _1, _2, _3:
+ *   GEMINI_API_KEY  (or GEMINI_API_KEY_1, _2, ... up to _9)
+ *
+ * Several keys from the SAME Google account share that account's free
+ * quota, so listing three of them buys retries against transient 429s,
+ * not three times the capacity. Keys from separate accounts do pool
+ * capacity, which Google's terms do not allow — see the note on
+ * collectCloudflareAccounts above.
+ */
+function collectGeminiKeys() {
+  const keys = [];
+  const push = (raw) => {
+    const key = (raw ?? '').trim();
+    if (key && !keys.includes(key)) keys.push(key);
+  };
+
+  push(process.env.GEMINI_API_KEY);
+  for (const n of ['1', '2', '3', '4', '5', '6', '7', '8', '9']) {
+    push(process.env[`GEMINI_API_KEY_${n}`]);
+  }
+
+  return keys;
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 5000),
@@ -54,18 +82,29 @@ export const env = {
 
   // Ordered provider chains. "mock" is the offline safety net.
   chains: {
-    script: list(process.env.SCRIPT_PROVIDERS, 'gemini,groq,openrouter,mock'),
+    // ollama sits last before mock: it is slower than the hosted free
+    // tiers, but it is the last stop that still writes a real script
+    // rather than filling in a template.
+    script: list(
+      process.env.SCRIPT_PROVIDERS,
+      'gemini,groq,openrouter,opencode,omniroute,ollama,mock',
+    ),
     image: list(process.env.IMAGE_PROVIDERS, 'cloudflare,pollinations,mock'),
     voice: list(process.env.VOICE_PROVIDERS, 'elevenlabs,mock'),
   },
 
   gemini: {
-    apiKey: process.env.GEMINI_API_KEY ?? '',
-    model: process.env.GEMINI_MODEL ?? 'gemini-2.0-flash',
+    // apiKeys is the real list; apiKey stays as the first one so older
+    // call sites (and providerConfigured) keep working unchanged.
+    apiKeys: collectGeminiKeys(),
+    get apiKey() {
+      return this.apiKeys[0] ?? '';
+    },
+    model: process.env.GEMINI_MODEL ?? 'gemini-3.8-flash',
   },
   groq: {
     apiKey: process.env.GROQ_API_KEY ?? '',
-    model: process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile',
+    model: process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b',
   },
   openrouter: {
     apiKey: process.env.OPENROUTER_API_KEY ?? '',
@@ -78,6 +117,24 @@ export const env = {
     apiKey: process.env.OPENCODE_API_KEY ?? '',
     model: process.env.OPENCODE_MODEL ?? 'gemini-3.5-flash-lite',
     baseUrl: process.env.OPENCODE_BASE_URL ?? 'https://opencode.ai/zen/v1',
+  },
+  // Ollama: a model server running on this machine. No key, no quota, no
+  // rate limit, works with the network unplugged — which makes it the one
+  // script provider that cannot run out mid-demo. The cost is speed: a 4B
+  // model on CPU takes ~25s for three scenes, so the timeout is generous.
+  ollama: {
+    baseUrl: process.env.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434/v1',
+    model: process.env.OLLAMA_MODEL ?? 'qwen3:4b-instruct',
+    timeoutMs: Number(process.env.OLLAMA_TIMEOUT_MS ?? 180_000),
+  },
+  // OmniRoute: an OpenAI-compatible gateway that also runs locally (default
+  // port 20128) and fans out to many upstream providers. Configured here so
+  // it works the moment the gateway is started; until then the chain skips
+  // past it like any other unreachable provider.
+  omniroute: {
+    apiKey: process.env.OMNIROUTE_API_KEY ?? '',
+    model: process.env.OMNIROUTE_MODEL ?? 'ddgw/tinfoil/gpt-oss-120b',
+    baseUrl: process.env.OMNIROUTE_BASE_URL ?? 'http://127.0.0.1:20128/v1',
   },
 
   cloudflare: {
@@ -113,6 +170,10 @@ export const providerConfigured = {
   groq: () => Boolean(env.groq.apiKey),
   openrouter: () => Boolean(env.openrouter.apiKey),
   opencode: () => Boolean(env.opencode.apiKey),
+  omniroute: () => Boolean(env.omniroute.apiKey),
+  // Needs no key. Whether the server is actually up can only be found out
+  // by calling it, so let the chain try and fall through on refusal.
+  ollama: () => Boolean(env.ollama.baseUrl),
   cloudflare: () => env.cloudflare.accounts.length > 0,
   pollinations: () => true, // keyless public endpoint
   elevenlabs: () => Boolean(env.elevenlabs.apiKey),

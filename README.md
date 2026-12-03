@@ -111,10 +111,12 @@ a config entry in `providers/script/index.js` — not a new file.
 
 | Stage | Provider | Key needed | Notes |
 |---|---|---|---|
-| Script | `gemini` | `GEMINI_API_KEY` | Free tier, native structured output |
-| Script | `groq` | `GROQ_API_KEY` | Free tier, very fast |
+| Script | `groq` | `GROQ_API_KEY` | Free tier, fastest — runs first. **Verified working.** |
+| Script | `gemini` | `GEMINI_API_KEY` | Free tier, native structured output. **Verified working.** |
 | Script | `openrouter` | `OPENROUTER_API_KEY` | Has `:free` models |
 | Script | `opencode` | `OPENCODE_API_KEY` | OpenCode Zen gateway, ~70 models. **Pay-as-you-go** |
+| Script | `omniroute` | `OMNIROUTE_API_KEY` | Local gateway on port 20128; must be started first |
+| Script | `ollama` | — | Local model, no quota, works offline. **Verified working.** |
 | Script | `mock` | — | Offline template, deterministic |
 | Image | `cloudflare` | account id + token | Workers AI, daily free allocation. **Verified working.** |
 | Image | `pollinations` | — | **Returned HTTP 402 as of 2026-12-02** — appears to require auth now |
@@ -122,6 +124,47 @@ a config entry in `providers/script/index.js` — not a new file.
 | Voice | `elevenlabs` | `ELEVENLABS_API_KEY` | Best quality, **very small free tier**, see caveat below |
 | Voice | `sapi` | — | Windows built-in TTS, offline, unlimited |
 | Voice | `mock` | — | Correctly-timed silence, never fails |
+
+### Ollama — the provider that cannot run out
+
+Every hosted free tier in this project has now failed at least once:
+Cloudflare spent its neurons, ElevenLabs refused library voices, OpenCode
+wanted credit, Pollinations stopped being keyless. For a class demo that is
+the real risk — not that the code is wrong, but that a quota resets at the
+wrong moment.
+
+[Ollama](https://ollama.com) runs the model on this machine, so it has no
+key, no quota, no rate limit, and works with the network unplugged. It sits
+last in `SCRIPT_PROVIDERS` before `mock`: the final stop that still writes
+a real script instead of filling in a template.
+
+    ollama pull qwen3:4b-instruct
+
+The trade-off is speed and quality. A 4B model on CPU takes roughly 30
+seconds for three scenes (hence `OLLAMA_TIMEOUT_MS=180000`), and it is
+noticeably weaker than the hosted models — in testing it produced the
+confident sentence *"blue light travels faster and bounces off air
+molecules"*, which is wrong about why the sky is blue. It is a safety net,
+not a first choice. `gemma3:1b` was also tried and could not hold the JSON
+format at all, aborting with a token-repeat error.
+
+### OmniRoute
+
+[OmniRoute](https://github.com/diegosouzapw/OmniRoute) is an
+OpenAI-compatible gateway that also runs locally, by default on port 20128,
+and fans out to many upstream providers behind one endpoint. Because it
+speaks the OpenAI dialect it needs no new code — just the config entry in
+`env.js`.
+
+It is wired up but **unverified**: the gateway was not installed on the dev
+machine when this was added, so every request fails with `fetch failed` and
+the chain moves on. Start the gateway, then confirm with:
+
+    curl http://127.0.0.1:20128/v1/models -H "Authorization: Bearer $OMNIROUTE_API_KEY"
+
+Worth reading up on a gateway that proxies hundreds of providers before
+depending on it, since some of those upstream free tiers have terms about
+exactly this kind of access.
 
 ### OpenCode Zen
 
@@ -316,6 +359,35 @@ which provider each stage will actually use.
 | ElevenLabs `HTTP 401` | API key missing `voices_read` / `user_read` scope |
 | Cloudflare `HTTP 429` neurons | Daily free allocation (10,000 neurons) spent; resets 00:00 UTC |
 | Pollinations `HTTP 402` | No longer keyless; use cloudflare or mock |
+| Script provider `HTTP 404 ... no longer available` | **Retired model id, not a bad key** — see below |
+| A provider you configured is never tried | `SCRIPT_PROVIDERS` in `.env` overrides the default chain |
+| `ollama` times out | Model not pulled, or `OLLAMA_TIMEOUT_MS` too low for your CPU |
+
+### Retired model ids look like broken keys
+
+Both Gemini and Groq retire model ids every few months, and the failure is
+easy to misread: the key is fine, the request is fine, but the id no longer
+exists. Gemini is helpful about it —
+
+    HTTP 404  This model models/gemini-2.0-flash is no longer available.
+              Please update your code to use models/gemini-3.8-flash
+
+Groq just says the model "does not exist or you do not have access to it",
+which reads like a permissions problem. It usually is not. Ask the key what
+it can actually reach:
+
+    curl https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ_API_KEY"
+
+The giveaway is the status code: **404 means the model is gone, 401/403 means
+the key is wrong.** Worth checking the id before touching the key.
+
+### Two layers of defaults
+
+Every setting lives in two places: a default in `server/src/config/env.js`
+and an optional override in `server/.env`. The override wins. Changing only
+the default looks like it does nothing, which cost real debugging time here
+with both `GEMINI_MODEL` and `SCRIPT_PROVIDERS`. When a change seems to have
+no effect, grep `.env` for the name first.
 
 Run `npm run test:providers` to hit every configured provider once and see
 exactly which respond. It is frugal with ElevenLabs characters and prints the

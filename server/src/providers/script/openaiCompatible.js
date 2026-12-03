@@ -6,7 +6,16 @@ import { buildScriptPrompt, extractJson, validateScript } from './prompt.js';
  * OpenAI /chat/completions dialect, so one implementation covers them.
  * Add a new vendor by adding a config entry, not a new file.
  */
-export function makeOpenAiCompatibleScript({ baseUrl, apiKey, model, label, extraHeaders = {} }) {
+export function makeOpenAiCompatibleScript({
+  baseUrl,
+  apiKey,
+  model,
+  label,
+  extraHeaders = {},
+  // Hosted gateways answer in a few seconds. A local model on CPU can take
+  // minutes, so each provider sets its own ceiling.
+  timeoutMs = 45_000,
+}) {
   return async function script(args) {
     const res = await fetchWithTimeout(
       `${baseUrl}/chat/completions`,
@@ -14,7 +23,9 @@ export function makeOpenAiCompatibleScript({ baseUrl, apiKey, model, label, extr
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
+          // Local servers need no key; sending "Bearer undefined" makes
+          // some of them reject the request outright.
+          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
           ...extraHeaders,
         },
         body: JSON.stringify({
@@ -27,7 +38,7 @@ export function makeOpenAiCompatibleScript({ baseUrl, apiKey, model, label, extr
           ],
         }),
       },
-      45_000,
+      timeoutMs,
     );
 
     await assertOk(res, label);

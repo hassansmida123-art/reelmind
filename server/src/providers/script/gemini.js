@@ -4,7 +4,26 @@ import { SCRIPT_JSON_SCHEMA, buildScriptPrompt, extractJson, validateScript } fr
 
 /** Google AI Studio free tier. Native structured output via responseSchema. */
 export async function geminiScript(args) {
-  const { model, apiKey } = env.gemini;
+  const { model, apiKeys } = env.gemini;
+  if (apiKeys.length === 0) throw new Error('gemini has no API key');
+
+  // Try each configured key before giving up. A 429 on one key is worth
+  // retrying on the next; a 400 (bad request) would fail identically on
+  // all of them, so stop at the first error that is not key-specific.
+  let lastErr;
+  for (const [i, apiKey] of apiKeys.entries()) {
+    try {
+      return await callGemini(args, model, apiKey);
+    } catch (err) {
+      lastErr = err;
+      const retryable = /HTTP (429|401|403|500|503)/.test(err.message);
+      if (!retryable || i === apiKeys.length - 1) throw err;
+    }
+  }
+  throw lastErr;
+}
+
+async function callGemini(args, model, apiKey) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
   const res = await fetchWithTimeout(
@@ -21,7 +40,7 @@ export async function geminiScript(args) {
         },
       }),
     },
-    45_000,
+    120_000,
   );
 
   await assertOk(res, 'gemini');

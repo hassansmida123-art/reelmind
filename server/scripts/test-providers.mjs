@@ -56,9 +56,14 @@ async function elevenlabsQuota() {
 
 // ── 1. script ───────────────────────────────────────────────────────────
 head('1. SCRIPT');
-const scriptKeys = ['gemini', 'groq', 'openrouter', 'opencode'].filter((n) => providerConfigured[n]());
+if (env.gemini.apiKeys.length > 1) {
+  console.log(`  gemini: ${env.gemini.apiKeys.length} keys configured, tried in order on 429`);
+}
+const scriptKeys = ['gemini', 'groq', 'openrouter', 'opencode', 'omniroute', 'ollama'].filter(
+  (n) => providerConfigured[n](),
+);
 if (scriptKeys.length === 0) {
-  skip('no script key set (gemini / groq / openrouter / opencode all empty)');
+  skip('no script provider configured');
   skip('the pipeline will fall back to the offline "mock" writer');
 } else {
   for (const name of scriptKeys) {

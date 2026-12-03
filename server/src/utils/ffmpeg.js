@@ -63,6 +63,34 @@ export const ffmpeg = (args, opts = {}) =>
 export const ffprobe = (args, opts = {}) =>
   run(env.render.ffprobe, args, { label: 'ffprobe', ...opts });
 
+/**
+ * Whether this FFmpeg's drawtext understands `y_align`.
+ *
+ * Without it, `y` is the top of the string's own ink box, so a word with
+ * an accented capital in it renders lower than the words beside it —
+ * visible on a caption line in French. `y_align=baseline` pins `y` to the
+ * baseline instead, which is the same for every word. It arrived in
+ * FFmpeg 7.0, and passing an unknown option is a hard error, so older
+ * builds have to be detected rather than discovered.
+ */
+let yAlignSupport = null;
+export async function drawtextSupportsYAlign() {
+  if (yAlignSupport !== null) return yAlignSupport;
+
+  try {
+    const { stdout, stderr } = await run(env.render.ffmpeg, ['-hide_banner', '-h', 'filter=drawtext'], {
+      timeoutMs: 20_000,
+      label: 'ffmpeg',
+    });
+    yAlignSupport = /\by_align\b/.test(stdout + stderr);
+  } catch {
+    yAlignSupport = false;
+  }
+
+  if (!yAlignSupport) log.warn('drawtext has no y_align — captions fall back to ink-top alignment');
+  return yAlignSupport;
+}
+
 /** Duration of a media file, in seconds. */
 export async function probeDuration(file) {
   const { stdout } = await ffprobe([

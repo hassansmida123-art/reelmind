@@ -4,7 +4,8 @@ import { STATUS } from '../../models/Video.js';
 import { env } from '../../config/env.js';
 import { getFormat } from '../formats.js';
 import { keyToPath, resolvePath, toKey, statSize } from '../../storage/index.js';
-import { ffmpeg, escapeFilterPath, probeDuration, FONT_CANDIDATES } from '../../utils/ffmpeg.js';
+import { ffmpeg, probeDuration, FONT_CANDIDATES } from '../../utils/ffmpeg.js';
+import { buildCaptionFilters } from '../captions.js';
 
 /**
  * Step 4 — turn stills plus narration into an actual video file.
@@ -32,45 +33,6 @@ async function findFont() {
   return cachedFont;
 }
 
-/** Greedy word wrap. Never truncates — see fitCaption. */
-function wrapCaption(text, maxChars) {
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines = [];
-  let line = '';
-
-  for (const w of words) {
-    if (line && (line + ' ' + w).length > maxChars) {
-      lines.push(line);
-      line = w;
-    } else {
-      line = line ? `${line} ${w}` : w;
-    }
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
-/**
- * Fit a whole narration line into the caption area.
- *
- * Dropping words to make them fit loses the end of the sentence, which is
- * usually where the meaning is, so the font shrinks instead. A smaller
- * font also fits more characters per line, so the text is re-wrapped at
- * the new width rather than just scaled.
- */
-function fitCaption(text, { fontSize, maxCharsPerLine }, preferredLines = 3) {
-  let lines = wrapCaption(text, maxCharsPerLine);
-  let size = fontSize;
-
-  if (lines.length > preferredLines) {
-    const scale = Math.max(0.62, preferredLines / lines.length);
-    size = Math.round(fontSize * scale);
-    lines = wrapCaption(text, Math.round(maxCharsPerLine / scale));
-  }
-
-  return { text: lines.join('\n'), lineCount: lines.length, fontSize: size };
-}
-
 /**
  * Ken Burns move. Alternating direction keeps a long video from feeling
  * mechanical. `on` is the output frame index, so the zoom is a function
@@ -83,7 +45,7 @@ function zoomExpr(index) {
     : "'max(1.18-0.00042*on,1.0)'";
 }
 
-function buildSceneFilter({ fmt, durationSec, captionFile, caption, font, index, subtitles }) {
+function buildSceneFilter({ fmt, durationSec, index, captionFilters }) {
   const frames = Math.max(1, Math.round(durationSec * env.render.fps));
   const padW = Math.round(fmt.width * 1.25);
   const padH = Math.round(fmt.height * 1.25);
@@ -105,30 +67,9 @@ function buildSceneFilter({ fmt, durationSec, captionFile, caption, font, index,
     parts.push(`scale=${fmt.width}:${fmt.height}`, `fps=${env.render.fps}`);
   }
 
-  // Subtle darkening behind the caption so white text stays readable over
-  // bright images. The band is sized to the caption that is actually there.
-  if (subtitles && font && caption) {
-    const lineHeight = caption.fontSize * 1.28;
-    const blockHeight = Math.round(lineHeight * caption.lineCount);
-    const pad = Math.round(caption.fontSize * 0.5);
-    const baselineY = fmt.subtitle.marginBottom;
-
-    // Careful: inside drawbox, `w`/`h` are the BOX's own dimensions, not the
-    // frame's. The frame is `iw`/`ih`. Using `h` here silently clamps the
-    // box to the top of the picture.
-    parts.push(
-      `drawbox=x=0:y=ih-${baselineY + pad + blockHeight}` +
-        `:w=iw:h=${blockHeight + pad * 2}:color=black@0.38:t=fill`,
-    );
-    parts.push(
-      `drawtext=fontfile='${escapeFilterPath(font)}'` +
-        `:textfile='${escapeFilterPath(captionFile)}'` +
-        `:fontsize=${caption.fontSize}` +
-        `:fontcolor=white:borderw=6:bordercolor=black@0.9` +
-        `:line_spacing=10:text_align=center` +
-        `:x=(w-text_w)/2:y=h-${baselineY}-${blockHeight}`,
-    );
-  }
+  // Captions are built elsewhere: see pipeline/captions.js. They arrive as
+  // finished drawbox/drawtext fragments, already in paint order.
+  parts.push(...captionFilters);
 
   parts.push('format=yuv420p');
   return parts.join(',');
@@ -139,12 +80,16 @@ async function renderScene({ video, scene, fmt, font, tmpDir }) {
   const audioFile = keyToPath(scene.audioPath);
   const duration = scene.durationSec ?? (await probeDuration(audioFile));
 
-  // Caption text goes through a file so FFmpeg never has to parse quotes,
-  // colons or apostrophes out of a filter string. This is the single
-  // biggest source of drawtext pain on Windows.
-  const captionFile = path.join(tmpDir, `cap-${scene.index}.txt`);
-  const caption = fitCaption(scene.narration, fmt.subtitle);
-  await fs.writeFile(captionFile, caption.text, 'utf8');
+  const captionFilters = video.subtitles
+    ? await buildCaptionFilters({
+        narration: scene.narration,
+        durationSec: duration,
+        fmt,
+        font,
+        tmpDir,
+        sceneIndex: scene.index,
+      })
+    : [];
 
   const clipFile = path.join(tmpDir, `scene-${String(scene.index).padStart(3, '0')}.mp4`);
 
@@ -156,11 +101,8 @@ async function renderScene({ video, scene, fmt, font, tmpDir }) {
       `[0:v]${buildSceneFilter({
         fmt,
         durationSec: duration,
-        captionFile,
-        caption,
-        font,
         index: scene.index,
-        subtitles: video.subtitles,
+        captionFilters,
       })}[v]`,
       '-map', '[v]',
       '-map', '1:a',

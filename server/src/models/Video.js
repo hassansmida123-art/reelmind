@@ -68,6 +68,13 @@ const videoSchema = new mongoose.Schema(
     language: { type: String, default: 'en' },
     subtitles: { type: Boolean, default: true },
 
+    // Which image provider the user asked for. null means "use the chain",
+    // which is the old behaviour and stays the default. A named provider is
+    // used ALONE: picking one and then silently getting another is worse
+    // than being told it is unavailable. Distinct from scene.imageProvider,
+    // which records what actually served each scene.
+    imageProvider: { type: String, default: null },
+
     // Reserved so auth drops in later without a migration.
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 

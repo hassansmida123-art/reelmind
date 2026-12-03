@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ImageProviderPicker from './ImageProviderPicker.jsx';
 import StylePicker from './StylePicker.jsx';
 
 const EXAMPLES = [
@@ -8,18 +9,27 @@ const EXAMPLES = [
   '3 habits that quietly ruin your sleep',
 ];
 
-export default function PromptForm({ formats, styles, onSubmit, busy }) {
+export default function PromptForm({ formats, styles, imageAvailability, onSubmit, busy }) {
   const [prompt, setPrompt] = useState('');
   const [format, setFormat] = useState('9:16');
   const [style, setStyle] = useState('realistic');
   const [targetSeconds, setTargetSeconds] = useState(45);
   const [language, setLanguage] = useState('en');
   const [subtitles, setSubtitles] = useState(true);
+  const [imageProvider, setImageProvider] = useState('auto');
+
+  const picked = (imageAvailability ?? []).find((p) => p.name === imageProvider);
+  const blocked = Boolean(picked && !picked.available);
 
   const submit = (e) => {
     e.preventDefault();
     if (prompt.trim().length < 3) return;
-    onSubmit({ prompt: prompt.trim(), format, style, targetSeconds, language, subtitles });
+    // The server rejects this too (409); stopping here saves the round trip
+    // and keeps the reason next to the control that caused it.
+    if (blocked) return;
+    onSubmit({
+      prompt: prompt.trim(), format, style, targetSeconds, language, subtitles, imageProvider,
+    });
   };
 
   return (
@@ -90,6 +100,15 @@ export default function PromptForm({ formats, styles, onSubmit, busy }) {
         </label>
       </div>
 
+      <div className="field-row">
+        <ImageProviderPicker
+          availability={imageAvailability}
+          value={imageProvider}
+          onChange={setImageProvider}
+          disabled={busy}
+        />
+      </div>
+
       <label className="checkbox">
         <input
           type="checkbox"
@@ -100,8 +119,12 @@ export default function PromptForm({ formats, styles, onSubmit, busy }) {
         <span>Burn subtitles into the video</span>
       </label>
 
-      <button className="btn btn-primary btn-lg" type="submit" disabled={busy || prompt.trim().length < 3}>
-        {busy ? 'Generating…' : 'Generate video'}
+      <button
+        className="btn btn-primary btn-lg"
+        type="submit"
+        disabled={busy || blocked || prompt.trim().length < 3}
+      >
+        {busy ? 'Generating…' : blocked ? `${imageProvider} unavailable` : 'Generate video'}
       </button>
     </form>
   );

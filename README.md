@@ -118,12 +118,51 @@ a config entry in `providers/script/index.js` — not a new file.
 | Script | `omniroute` | `OMNIROUTE_API_KEY` | Local gateway on port 20128; must be started first |
 | Script | `ollama` | — | Local model, no quota, works offline. **Verified working.** |
 | Script | `mock` | — | Offline template, deterministic |
-| Image | `cloudflare` | account id + token | Workers AI, daily free allocation. **Verified working.** |
+| Image | `aihorde` | `AIHORDE_API_KEY` | Crowdsourced, free, ~300 models, per-style model choice. Async. **Verified working.** |
+| Image | `huggingface` | `HUGGINGFACE_API_KEY` | FLUX.1-schnell on the HF router. **Unverified — no token yet** |
+| Image | `cloudflare` | account id + token | Workers AI. Only ~5 images/day free — see below. |
 | Image | `pollinations` | — | **Returned HTTP 402 as of 2026-12-02** — appears to require auth now |
 | Image | `mock` | — | FFmpeg-drawn placeholder, fully offline |
 | Voice | `elevenlabs` | `ELEVENLABS_API_KEY` | Best quality, **very small free tier**, see caveat below |
 | Voice | `sapi` | — | Windows built-in TTS, offline, unlimited |
 | Voice | `mock` | — | Correctly-timed silence, never fails |
+
+### AI Horde — free, but priced in kudos
+
+[AI Horde](https://aihorde.net) is a volunteer GPU pool: people donate
+spare compute and you spend "kudos" to use it. Free, no daily reset, and
+unlike every single-model API it exposes a few hundred community models —
+so `anime` can run on an anime model and `realistic` on a photography one
+instead of nudging one general model with prompt suffixes. That mapping
+lives in `STYLE_MODELS` in `src/providers/image/aihorde.js`.
+
+Three things make it unlike the other providers:
+
+**It is asynchronous.** Submit, poll, then fetch. Roughly 30-45 seconds
+per image depending on who is online, against a few seconds elsewhere.
+The provider polls internally and cancels its own job if it gives up, so
+a volunteer is not left rendering a result nobody collects.
+
+**The size limit is on AREA, not edges.** Above 576x576 = 331,776 total
+pixels, the horde requires the account to *already hold* the kudos for the
+job, and a new account holds about 25. Measured directly: 448x768
+(344k px) is refused, 384x640 (246k px) costs 10 kudos. So generate under
+the cap and use the server-side `RealESRGAN_x4plus` pass — about 2 extra
+kudos — to get back to 1536x2816, comfortably above the 1080x1920 output.
+
+**Sizing has to be searched, not scaled.** Both edges must be multiples of
+64, which at these small sizes is a coarse grid. Scaling 1350x2400 down
+and rounding each edge lands on 384x768 — a 0.50 aspect against the 0.5625
+requested, cropping away an eighth of the frame. The provider instead
+searches the grid for the largest box within 5% of the target aspect,
+which picks 384x704 at 3% error. Smaller aspect error is available
+(320x576, 1.2%) but costs a third of the pixels, and diffusion models
+degrade badly below their native resolution, so the extra pixels are worth
+more than the last two points of aspect accuracy.
+
+**Budget:** ~8-10 kudos per image, so ~25-30 for a three-scene video. A new
+account's ~25 kudos is about one video. Kudos accrue slowly when idle;
+running a worker earns them properly.
 
 ### Ollama — the provider that cannot run out
 

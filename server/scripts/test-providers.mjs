@@ -84,9 +84,9 @@ if (scriptKeys.length === 0) {
 
 // ── 2. image ────────────────────────────────────────────────────────────
 head('2. IMAGE');
-const imageKeys = ['huggingface', 'cloudflare'].filter((n) => providerConfigured[n]());
+const imageKeys = ['aihorde', 'huggingface', 'cloudflare'].filter((n) => providerConfigured[n]());
 if (imageKeys.length === 0) {
-  skip('no image provider configured (huggingface / cloudflare both empty)');
+  skip('no image provider configured');
 } else {
   for (const name of imageKeys) {
     try {

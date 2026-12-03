@@ -91,7 +91,7 @@ export const env = {
     ),
     // huggingface first: Cloudflare's free allocation is only ~5 images a
     // day on lucid-origin, so it runs dry during a single debugging session.
-    image: list(process.env.IMAGE_PROVIDERS, 'huggingface,cloudflare,pollinations,mock'),
+    image: list(process.env.IMAGE_PROVIDERS, 'aihorde,huggingface,cloudflare,pollinations,mock'),
     voice: list(process.env.VOICE_PROVIDERS, 'elevenlabs,mock'),
   },
 
@@ -155,6 +155,22 @@ export const env = {
     baseUrl: process.env.HUGGINGFACE_BASE_URL ?? 'https://router.huggingface.co/hf-inference/models',
     steps: Number(process.env.HUGGINGFACE_STEPS ?? 4),
   },
+  // AI Horde: volunteers donate GPU time, so it is free and has no daily
+  // cap — but it is ASYNCHRONOUS (submit, then poll) and its speed depends
+  // on who is online. Its real advantage is hundreds of community models,
+  // which lets each visual style run on a model trained for it.
+  aihorde: {
+    apiKey: process.env.AIHORDE_API_KEY ?? '',
+    // AREA cap, not an edge cap: above 576x576 = 331,776 pixels the horde
+    // requires the account to already hold the kudos, and a free account
+    // rarely does. Staying under it keeps requests accepted; the x4
+    // upscaler below restores the resolution for ~2 extra kudos.
+    maxPixels: Number(process.env.AIHORDE_MAX_PIXELS ?? 576 * 576),
+    steps: Number(process.env.AIHORDE_STEPS ?? 20),
+    postProcess: process.env.AIHORDE_POST_PROCESS ?? 'RealESRGAN_x4plus',
+    pollMs: Number(process.env.AIHORDE_POLL_MS ?? 5000),
+    maxWaitMs: Number(process.env.AIHORDE_MAX_WAIT_MS ?? 300_000),
+  },
   elevenlabs: {
     apiKey: process.env.ELEVENLABS_API_KEY ?? '',
     voiceId: process.env.ELEVENLABS_VOICE_ID ?? '21m00Tcm4TlvDq8ikWAM',
@@ -186,6 +202,7 @@ export const providerConfigured = {
   ollama: () => Boolean(env.ollama.baseUrl),
   cloudflare: () => env.cloudflare.accounts.length > 0,
   huggingface: () => Boolean(env.huggingface.apiKey),
+  aihorde: () => Boolean(env.aihorde.apiKey),
   pollinations: () => true, // keyless public endpoint
   elevenlabs: () => Boolean(env.elevenlabs.apiKey),
   mock: () => true,

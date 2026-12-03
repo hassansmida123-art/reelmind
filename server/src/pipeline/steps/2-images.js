@@ -24,6 +24,9 @@ export async function stepImages(video, log) {
       {
         prompt: applyStyle(scene.imagePrompt, video.style),
         negativePrompt: style.negative,
+        // Providers that can pick a model per style (aihorde) need the key
+        // itself, not just the prompt suffix derived from it.
+        style: video.style,
         width: genWidth,
         height: genHeight,
         index: scene.index,

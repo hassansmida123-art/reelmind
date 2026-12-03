@@ -142,9 +142,11 @@ export const env = {
   cloudflare: {
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? '',
     apiToken: process.env.CLOUDFLARE_API_TOKEN ?? '',
-    // Default to a model that honours width/height. flux-1-schnell is faster
-    // but only emits 1024x1024, which has to be cropped hard for 9:16.
-    model: process.env.CLOUDFLARE_IMAGE_MODEL ?? '@cf/leonardo/lucid-origin',
+    // Default to the cheapest model by a wide margin: 4.80 neurons per
+    // 512x512 tile against lucid-origin's 636, i.e. ~77 neurons an image
+    // instead of ~1,420 measured. It only emits 1024x1024, so a 9:16 render
+    // crops; lucid-origin is the one to set when aspect matters more.
+    model: process.env.CLOUDFLARE_IMAGE_MODEL ?? '@cf/black-forest-labs/flux-1-schnell',
     accounts: collectCloudflareAccounts(),
   },
   // Hugging Face Inference Providers. FLUX.1-schnell is distilled for 4

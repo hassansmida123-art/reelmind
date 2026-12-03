@@ -1,11 +1,13 @@
 import { env } from '../../config/env.js';
 import { runChain } from '../chain.js';
 import { cloudflareImage } from './cloudflare.js';
+import { huggingfaceImage } from './huggingface.js';
 import { mockImage } from './mock.js';
 import { pollinationsImage } from './pollinations.js';
 
 const registry = {
   cloudflare: cloudflareImage,
+  huggingface: huggingfaceImage,
   pollinations: pollinationsImage,
   mock: mockImage,
 };

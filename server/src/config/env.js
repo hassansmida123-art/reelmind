@@ -89,7 +89,9 @@ export const env = {
       process.env.SCRIPT_PROVIDERS,
       'gemini,groq,openrouter,opencode,omniroute,ollama,mock',
     ),
-    image: list(process.env.IMAGE_PROVIDERS, 'cloudflare,pollinations,mock'),
+    // huggingface first: Cloudflare's free allocation is only ~5 images a
+    // day on lucid-origin, so it runs dry during a single debugging session.
+    image: list(process.env.IMAGE_PROVIDERS, 'huggingface,cloudflare,pollinations,mock'),
     voice: list(process.env.VOICE_PROVIDERS, 'elevenlabs,mock'),
   },
 
@@ -145,6 +147,14 @@ export const env = {
     model: process.env.CLOUDFLARE_IMAGE_MODEL ?? '@cf/leonardo/lucid-origin',
     accounts: collectCloudflareAccounts(),
   },
+  // Hugging Face Inference Providers. FLUX.1-schnell is distilled for 4
+  // steps, which makes it the cheapest and fastest option on the router.
+  huggingface: {
+    apiKey: process.env.HUGGINGFACE_API_KEY ?? '',
+    model: process.env.HUGGINGFACE_IMAGE_MODEL ?? 'black-forest-labs/FLUX.1-schnell',
+    baseUrl: process.env.HUGGINGFACE_BASE_URL ?? 'https://router.huggingface.co/hf-inference/models',
+    steps: Number(process.env.HUGGINGFACE_STEPS ?? 4),
+  },
   elevenlabs: {
     apiKey: process.env.ELEVENLABS_API_KEY ?? '',
     voiceId: process.env.ELEVENLABS_VOICE_ID ?? '21m00Tcm4TlvDq8ikWAM',
@@ -175,6 +185,7 @@ export const providerConfigured = {
   // by calling it, so let the chain try and fall through on refusal.
   ollama: () => Boolean(env.ollama.baseUrl),
   cloudflare: () => env.cloudflare.accounts.length > 0,
+  huggingface: () => Boolean(env.huggingface.apiKey),
   pollinations: () => true, // keyless public endpoint
   elevenlabs: () => Boolean(env.elevenlabs.apiKey),
   mock: () => true,

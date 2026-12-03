@@ -84,28 +84,33 @@ if (scriptKeys.length === 0) {
 
 // ── 2. image ────────────────────────────────────────────────────────────
 head('2. IMAGE');
-if (!providerConfigured.cloudflare()) {
-  skip('cloudflare not configured');
+const imageKeys = ['huggingface', 'cloudflare'].filter((n) => providerConfigured[n]());
+if (imageKeys.length === 0) {
+  skip('no image provider configured (huggingface / cloudflare both empty)');
 } else {
-  try {
-    const t0 = Date.now();
-    const { result } = await generateImage(
-      {
-        prompt: 'a calm blue ocean at sunrise, cinematic photograph, no text',
-        width: 1024,
-        height: 1024,
-        index: 0,
-        filename: 'provider-test.png',
-      },
-      undefined,
-      { order: ['cloudflare'] },
-    );
-    const file = path.join(OUT, `cloudflare.${result.ext}`);
-    await fs.writeFile(file, result.buffer);
-    record('cloudflare', true, `${(result.buffer.length / 1024).toFixed(0)} KB ${result.ext} (${Date.now() - t0}ms)`);
-    console.log(`        saved ${file}`);
-  } catch (err) {
-    record('cloudflare', false, err.message.slice(0, 160));
+  for (const name of imageKeys) {
+    try {
+      const t0 = Date.now();
+      const { result } = await generateImage(
+        {
+          prompt: 'a calm blue ocean at sunrise, cinematic photograph, no text',
+          negativePrompt: 'text, watermark',
+          width: 1024,
+          height: 1024,
+          index: 0,
+          seed: 1234,
+          filename: `provider-test-${name}.png`,
+        },
+        undefined,
+        { order: [name] },
+      );
+      const file = path.join(OUT, `${name}.${result.ext}`);
+      await fs.writeFile(file, result.buffer);
+      record(name, true, `${(result.buffer.length / 1024).toFixed(0)} KB ${result.ext} (${Date.now() - t0}ms)`);
+      console.log(`        saved ${file}`);
+    } catch (err) {
+      record(name, false, err.message.slice(0, 160));
+    }
   }
 }
 

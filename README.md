@@ -32,6 +32,27 @@ before any account exists. Add keys to upgrade each stage independently.
 
 ---
 
+## Demo accounts
+
+Open the app and choose **Create an account**. Use an email address and a password
+of 12–128 characters. Signup validates email format without sending a verification email.
+
+- Standard accounts start with 3 video credits. **Try Premium** raises the total
+  to 20 for the free demo, with previous usage carried over.
+- Each newly queued video uses one credit. Retrying a failed video reuses its
+  credit. Credits do not reset, and deleting a video does not restore a credit.
+- Admins have unlimited credits, can view the shared video library, and can change
+  standard and premium roles from **Accounts**. Videos created before accounts were
+  introduced appear in the admin library.
+
+To create the first admin, set **ADMIN_EMAIL** and **ADMIN_PASSWORD** in
+**server/.env** to an unused email and a password of at least 12 characters. Restart
+the server and use the regular sign-in form. The environment values create the
+account on first startup. Changing the password there later does not reset it.
+
+If you deploy the demo, serve the client, **/api**, and **/media** on one HTTPS
+origin and set **CLIENT_ORIGIN** to that origin. Production cookies require HTTPS.
+
 ## How it works
 
 ### The pipeline

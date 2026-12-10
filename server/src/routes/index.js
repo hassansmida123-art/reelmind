@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import auth, { requireUser } from './auth.js';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { listFormats } from '../pipeline/formats.js';
@@ -57,6 +58,9 @@ router.get('/meta', wrap(async (_req, res) => {
     cloudflareAccounts: accountStatus(),
   });
 }));
+
+router.use('/auth', auth);
+router.use('/videos', requireUser);
 
 router.post('/videos', wrap(createVideo));
 router.get('/videos', wrap(listVideos));

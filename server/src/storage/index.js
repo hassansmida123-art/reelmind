@@ -36,7 +36,7 @@ export function keyToPath(key) {
 /** URL the browser can fetch. Becomes an R2/CDN URL under a different driver. */
 export function publicUrl(key) {
   if (!key) return null;
-  return `${env.publicBaseUrl}/media/${key.split(path.sep).join('/')}`;
+  return `/media/${key.split(path.sep).join('/')}`;
 }
 
 export async function writeBuffer(bucket, filename, buffer) {

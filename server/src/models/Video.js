@@ -68,8 +68,7 @@ const videoSchema = new mongoose.Schema(
     language: { type: String, default: 'en' },
     subtitles: { type: Boolean, default: true },
 
-    // Reserved so auth drops in later without a migration.
-    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
 
     // --- generated ---
     title: { type: String, default: '' },

@@ -11,29 +11,37 @@ import { refundCredit } from '../pipeline/cancel.js';
 import { makeLogger } from '../utils/logger.js';
 
 const log = makeLogger('api');
+const titleMaxLength = 120;
+
+function presentSummary(v) {
+  return {
+    id: v._id,
+    prompt: v.prompt,
+    title: v.title,
+    format: v.format,
+    style: v.style,
+    status: v.status,
+    durationSec: v.durationSec,
+    thumbnailUrl: publicUrl(v.thumbnailPath),
+    createdAt: v.createdAt,
+  };
+}
 
 /** Shape a document for the client, swapping storage keys for URLs. */
 const present = (v) => ({
-  id: v._id,
-  prompt: v.prompt,
-  title: v.title,
-  format: v.format,
-  style: v.style,
+  ...presentSummary(v),
   targetSeconds: v.targetSeconds,
   language: v.language,
   subtitles: v.subtitles,
   voiceGender: v.voiceGender,
   imageProvider: v.imageProvider,
 
-  status: v.status,
   cancelRequested: v.cancelRequested,
   progress: v.progress,
   error: v.error,
   attempts: v.attempts,
 
   videoUrl: publicUrl(v.videoPath),
-  thumbnailUrl: publicUrl(v.thumbnailPath),
-  durationSec: v.durationSec,
   sizeBytes: v.sizeBytes,
 
   scriptProvider: v.scriptProvider,
@@ -50,7 +58,6 @@ const present = (v) => ({
   })),
 
   log: v.log.slice(-40),
-  createdAt: v.createdAt,
   finishedAt: v.finishedAt,
 });
 
@@ -68,14 +75,15 @@ export async function createVideo(req, res) {
   if (typeof prompt !== 'string' || prompt.trim().length < 3) {
     return res.status(400).json({ error: 'prompt must be at least 3 characters' });
   }
-  if (format && !FORMATS[format]) {
+  if (format != null && (typeof format !== 'string' || !Object.hasOwn(FORMATS, format))) {
     return res.status(400).json({ error: `format must be one of: ${Object.keys(FORMATS).join(', ')}` });
   }
-  if (style && !STYLES[style]) {
+  if (style != null && (typeof style !== 'string' || !Object.hasOwn(STYLES, style))) {
     return res.status(400).json({ error: `style must be one of: ${Object.keys(STYLES).join(', ')}` });
   }
 
-  const seconds = Number(targetSeconds ?? 45);
+  const duration = targetSeconds ?? 45;
+  const seconds = typeof duration === 'number' || typeof duration === 'string' ? Number(duration) : NaN;
   if (!Number.isFinite(seconds) || seconds < 10 || seconds > 180) {
     return res.status(400).json({ error: 'targetSeconds must be between 10 and 180' });
   }
@@ -84,8 +92,14 @@ export async function createVideo(req, res) {
     return res.status(400).json({ error: `voiceGender must be one of: ${VOICE_GENDERS.join(', ')}` });
   }
 
-  if (prompt.trim().length > 2000 || (language != null && typeof language !== 'string')) {
-    return res.status(400).json({ error: 'Use a prompt of up to 2,000 characters and a valid language.' });
+  if (prompt.trim().length > 2000) {
+    return res.status(400).json({ error: 'Use a prompt of up to 2,000 characters.' });
+  }
+  if (language != null && (typeof language !== 'string' || !/^[a-z]{2}(-[a-z]{2})?$/i.test(language))) {
+    return res.status(400).json({ error: 'Use a language code such as en or fr.' });
+  }
+  if (subtitles != null && typeof subtitles !== 'boolean') {
+    return res.status(400).json({ error: 'Subtitles must be true or false.' });
   }
 
   // A chosen provider is checked HERE, before the job is queued. Finding out
@@ -129,7 +143,7 @@ export async function createVideo(req, res) {
       format: format ?? '9:16',
       style: style ?? DEFAULT_STYLE,
       targetSeconds: Math.round(seconds),
-      language: (language ?? 'en').slice(0, 5),
+      language: language ?? 'en',
       subtitles: subtitles !== false,
       voiceGender: voiceGender ?? 'female',
       imageProvider: chosenProvider,
@@ -146,9 +160,17 @@ export async function createVideo(req, res) {
 }
 
 export async function listVideos(req, res) {
-  const limit = Math.min(Number(req.query.limit ?? 30), 100);
-  const videos = await Video.find(ownership(req.user)).sort({ createdAt: -1 }).limit(limit);
-  return res.json({ count: videos.length, videos: videos.map(present) });
+  const requestedLimit = req.query.limit ?? '30';
+  if (typeof requestedLimit !== 'string' || !/^[1-9]\d*$/.test(requestedLimit)) {
+    return res.status(400).json({ error: 'Limit must be a positive integer.' });
+  }
+  const limit = Math.min(Number(requestedLimit), 100);
+  const query = Video.find(ownership(req.user)).sort({ createdAt: -1 }).limit(limit);
+  const summary = req.query.view === 'summary';
+  const videos = summary
+    ? await query.select('prompt title format style status durationSec thumbnailPath createdAt').lean()
+    : await query;
+  return res.json({ count: videos.length, videos: videos.map(summary ? presentSummary : present) });
 }
 
 export async function getVideo(req, res) {
@@ -156,6 +178,24 @@ export async function getVideo(req, res) {
   const video = await Video.findOne({ _id: req.params.id, ...ownership(req.user) });
   if (!video) return res.status(404).json({ error: 'not found' });
   return res.json(present(video));
+}
+
+export async function updateVideo(req, res) {
+  const { id } = req.params;
+  if (badId(id)) return res.status(400).json({ error: 'malformed id' });
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  if (!title || title.length > titleMaxLength) {
+    return res.status(400).json({ error: `Enter a title of 1–${titleMaxLength} characters.` });
+  }
+  const filter = { _id: id, ...ownership(req.user) };
+  const video = await Video.findOneAndUpdate(
+    { ...filter, status: STATUS.DONE },
+    { $set: { title } },
+    { new: true, runValidators: true },
+  );
+  if (video) return res.json(present(video));
+  if (!await Video.exists(filter)) return res.status(404).json({ error: 'not found' });
+  return res.status(409).json({ error: 'Only finished videos can be renamed.' });
 }
 
 export async function deleteVideo(req, res) {

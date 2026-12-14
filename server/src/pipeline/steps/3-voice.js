@@ -18,7 +18,7 @@ export async function stepVoice(video, log) {
 
   for (const scene of video.scenes) {
     const { result, provider } = await generateVoice(
-      { text: scene.narration, language: video.language },
+      { text: scene.narration, language: video.language, gender: video.voiceGender ?? 'female' },
       ({ name, ok, reason }) => {
         if (!ok) video.pushLog('warn', 'voice', `scene ${scene.index}: ${name} failed: ${reason}`);
       },

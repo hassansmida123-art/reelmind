@@ -3,7 +3,11 @@ import { Video, STATUS } from '../models/Video.js';
 import { User, presentUser, videoLimits } from '../models/User.js';
 import { FORMATS } from '../pipeline/formats.js';
 import { STYLES, DEFAULT_STYLE } from '../pipeline/styles.js';
+import {
+  AUTO_PROVIDER, imageProviderAvailability, imageProviderNames,
+} from '../providers/image/index.js';
 import { publicUrl, remove } from '../storage/index.js';
+import { refundCredit } from '../pipeline/cancel.js';
 import { makeLogger } from '../utils/logger.js';
 
 const log = makeLogger('api');
@@ -18,8 +22,11 @@ const present = (v) => ({
   targetSeconds: v.targetSeconds,
   language: v.language,
   subtitles: v.subtitles,
+  voiceGender: v.voiceGender,
+  imageProvider: v.imageProvider,
 
   status: v.status,
+  cancelRequested: v.cancelRequested,
   progress: v.progress,
   error: v.error,
   attempts: v.attempts,
@@ -47,12 +54,16 @@ const present = (v) => ({
   finishedAt: v.finishedAt,
 });
 
+const VOICE_GENDERS = ['female', 'male'];
+
 const badId = (id) => !mongoose.Types.ObjectId.isValid(id);
 
 const ownership = (user) => user.role === 'admin' ? {} : { owner: user.id };
 
 export async function createVideo(req, res) {
-  const { prompt, format, style, targetSeconds, language, subtitles } = req.body ?? {};
+  const {
+    prompt, format, style, targetSeconds, language, subtitles, imageProvider, voiceGender,
+  } = req.body ?? {};
 
   if (typeof prompt !== 'string' || prompt.trim().length < 3) {
     return res.status(400).json({ error: 'prompt must be at least 3 characters' });
@@ -69,9 +80,38 @@ export async function createVideo(req, res) {
     return res.status(400).json({ error: 'targetSeconds must be between 10 and 180' });
   }
 
+  if (voiceGender != null && !VOICE_GENDERS.includes(voiceGender)) {
+    return res.status(400).json({ error: `voiceGender must be one of: ${VOICE_GENDERS.join(', ')}` });
+  }
+
   if (prompt.trim().length > 2000 || (language != null && typeof language !== 'string')) {
     return res.status(400).json({ error: 'Use a prompt of up to 2,000 characters and a valid language.' });
   }
+
+  // A chosen provider is checked HERE, before the job is queued. Finding out
+  // after the script step that the provider is out of quota wastes the script
+  // call and a minute of the user's time for an answer we already had.
+  const wantsAuto = !imageProvider || imageProvider === AUTO_PROVIDER;
+  let chosenProvider = null;
+
+  if (!wantsAuto) {
+    if (!imageProviderNames().includes(imageProvider)) {
+      return res.status(400).json({
+        error: `imageProvider must be "${AUTO_PROVIDER}" or one of: ${imageProviderNames().join(', ')}`,
+      });
+    }
+    const state = imageProviderAvailability().find((p) => p.name === imageProvider);
+    if (state && !state.available) {
+      return res.status(409).json({
+        error: `${imageProvider} is unavailable — ${state.reason}`,
+        provider: imageProvider,
+        reason: state.reason,
+        retryAt: state.retryAt ?? null,
+      });
+    }
+    chosenProvider = imageProvider;
+  }
+
   const limit = videoLimits[req.user.role];
   const quota = limit === null ? {} : { videosUsed: { $lt: limit } };
   const account = await User.findOneAndUpdate(
@@ -91,6 +131,8 @@ export async function createVideo(req, res) {
       targetSeconds: Math.round(seconds),
       language: (language ?? 'en').slice(0, 5),
       subtitles: subtitles !== false,
+      voiceGender: voiceGender ?? 'female',
+      imageProvider: chosenProvider,
       status: STATUS.QUEUED,
     });
   } catch (error) {
@@ -144,4 +186,42 @@ export async function retryVideo(req, res) {
   await video.save();
 
   return res.status(202).json(present(video));
+}
+
+const RUNNING = [STATUS.SCRIPTING, STATUS.IMAGING, STATUS.VOICING, STATUS.ASSEMBLING];
+
+export async function cancelVideo(req, res) {
+  if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
+  const mine = { _id: req.params.id, ...ownership(req.user) };
+
+  // Still queued: the worker has not claimed it, so it stops right here.
+  // The status check and write are one operation, so the worker cannot
+  // claim it in between.
+  const queued = await Video.findOneAndUpdate(
+    { ...mine, status: STATUS.QUEUED },
+    { $set: { status: STATUS.CANCELLED, finishedAt: new Date(), cancelRequested: true } },
+    { new: true },
+  );
+  if (queued) {
+    queued.pushLog('info', 'cancelled', 'stopped by the user');
+    await queued.save();
+    await refundCredit(queued.owner);
+    log.info(`stopped ${queued._id} before it started`);
+    return res.json(present(queued));
+  }
+
+  // Mid-render: flag it, and the worker stops at its next save.
+  const running = await Video.findOneAndUpdate(
+    { ...mine, status: { $in: RUNNING } },
+    { $set: { cancelRequested: true } },
+    { new: true },
+  );
+  if (running) {
+    log.info(`stop requested for ${running._id}`);
+    return res.status(202).json(present(running));
+  }
+
+  const exists = await Video.exists(mine);
+  if (!exists) return res.status(404).json({ error: 'not found' });
+  return res.status(409).json({ error: 'This video is not being generated.' });
 }

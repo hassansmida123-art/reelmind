@@ -97,8 +97,26 @@ export function accountStatus() {
   }));
 }
 
+/**
+ * flux-1-schnell ignores width/height and always returns 1024x1024, which the
+ * renderer cover-fits and centre-crops to the frame: a 9:16 scene keeps only
+ * the middle ~56% of the width. A subject the model composed to fill a square
+ * loses its edges, so for a non-square frame it is asked for a centred subject
+ * with margin to spare. Cheaper than rejecting the crop, and it costs no extra
+ * neurons.
+ */
+const CROP_SAFE_HINT =
+  'subject centred in frame, entire subject visible, generous empty margin on all four ' +
+  'sides, nothing important near the edges';
+
+const cropSafePrompt = (prompt) => `${prompt.trim().replace(/[,\s]+$/, '')}, ${CROP_SAFE_HINT}`;
+
 function buildBody({ model, prompt, width, height, seed, negativePrompt }, withNegative) {
-  if (isFluxSchnell(model)) return { prompt, steps: 6 };
+  if (isFluxSchnell(model)) {
+    // Square in, square out: only a non-square target frame gets cropped.
+    const squareTarget = width !== undefined && height !== undefined && width === height;
+    return { prompt: squareTarget ? prompt : cropSafePrompt(prompt), steps: 6 };
+  }
 
   const base = isLeonardo(model)
     ? { prompt, width, height, ...(seed === undefined ? {} : { seed }) }

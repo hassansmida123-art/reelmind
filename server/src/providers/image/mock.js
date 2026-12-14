@@ -12,8 +12,11 @@ import { resolvePath } from '../../storage/index.js';
  * API credit.
  */
 
+// Kept clear of the caption highlight in pipeline/formats.js — a pill the
+// same violet as the image behind it reads as no pill at all, and this is
+// the image every first run without an API key sees.
 const PALETTE = [
-  ['0x1e3a8a', '0x7c3aed'],
+  ['0x1e3a8a', '0x2563eb'],
   ['0x831843', '0xdb2777'],
   ['0x064e3b', '0x10b981'],
   ['0x7c2d12', '0xf59e0b'],

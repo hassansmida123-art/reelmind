@@ -7,12 +7,12 @@ import { listStyles } from '../pipeline/styles.js';
 import { checkToolchain } from '../utils/ffmpeg.js';
 import { providerConfigured } from '../config/env.js';
 import { scriptProviderNames } from '../providers/script/index.js';
-import { imageProviderNames } from '../providers/image/index.js';
+import { imageProviderAvailability, imageProviderNames } from '../providers/image/index.js';
 import { accountStatus } from '../providers/image/cloudflare.js';
 import { voiceProviderNames } from '../providers/voice/index.js';
 import { workerStatus } from '../pipeline/worker.js';
 import {
-  createVideo, listVideos, getVideo, deleteVideo, retryVideo,
+  createVideo, listVideos, getVideo, deleteVideo, retryVideo, cancelVideo,
 } from '../controllers/videoController.js';
 
 const router = Router();
@@ -55,6 +55,9 @@ router.get('/meta', wrap(async (_req, res) => {
       voice: describe(voiceProviderNames(), env.chains.voice),
     },
     chains: env.chains,
+    // Richer than `providers.image`: says whether each one can be PICKED
+    // right now, and why not when it cannot.
+    imageAvailability: imageProviderAvailability(),
     cloudflareAccounts: accountStatus(),
   });
 }));
@@ -67,5 +70,6 @@ router.get('/videos', wrap(listVideos));
 router.get('/videos/:id', wrap(getVideo));
 router.delete('/videos/:id', wrap(deleteVideo));
 router.post('/videos/:id/retry', wrap(retryVideo));
+router.post('/videos/:id/cancel', wrap(cancelVideo));
 
 export default router;

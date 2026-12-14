@@ -82,6 +82,9 @@ function Studio({ user, onAccountChange }) {
       stopWhen: (v) => {
         if (isTerminal(v.status)) {
           refreshLibrary();
+          setCancelling(false);
+          // A stopped video gives its credit back; show the new count.
+          if (v.status === 'cancelled') api.me().then(onAccountChange).catch(() => {});
           return true;
         }
         return false;
@@ -90,6 +93,18 @@ function Studio({ user, onAccountChange }) {
   );
 
   const [submitting, setSubmitting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+
+  const handleCancel = async (v) => {
+    setSubmitError(null);
+    setCancelling(true);
+    try {
+      await api.cancelVideo(v.id);
+    } catch (err) {
+      setCancelling(false);
+      setSubmitError(err.message);
+    }
+  };
   const busy = submitting || Boolean(active && !isTerminal(active.status));
 
   const handleSubmit = async (body) => {
@@ -161,7 +176,13 @@ function Studio({ user, onAccountChange }) {
         {tab === 'accounts' && user.role === 'admin' ? <Accounts /> : tab === 'create' ? (
           <div className="columns">
             <div className="col">
-              <PromptForm formats={meta?.formats} styles={meta?.styles} onSubmit={handleSubmit} busy={busy} />
+              <PromptForm
+                formats={meta?.formats}
+                styles={meta?.styles}
+                imageAvailability={meta?.imageAvailability}
+                onSubmit={handleSubmit}
+                busy={busy}
+              />
               {submitError && <p className="error-box">{submitError}</p>}
               <ProviderStatus meta={meta} />
             </div>
@@ -169,7 +190,7 @@ function Studio({ user, onAccountChange }) {
             <div className="col">
               {active ? (
                 <>
-                  <JobProgress video={active} />
+                  <JobProgress video={active} onCancel={handleCancel} cancelling={cancelling} />
                   {active.status === 'done' && <VideoPlayer video={active} />}
                   <SceneList scenes={active.scenes} />
                 </>

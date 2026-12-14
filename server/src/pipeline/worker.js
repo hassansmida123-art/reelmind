@@ -5,6 +5,7 @@ import { stepScript } from './steps/1-script.js';
 import { stepImages } from './steps/2-images.js';
 import { stepVoice } from './steps/3-voice.js';
 import { stepAssemble } from './steps/4-assemble.js';
+import { CancelledError, refundCredit } from './cancel.js';
 
 const log = makeLogger('worker');
 
@@ -18,6 +19,16 @@ let activeId = null;
 /** Run one job all the way through, or mark it failed. */
 export async function processVideo(video) {
   activeId = String(video._id);
+
+  // Every step saves its progress often (after each scene). Checking the
+  // stop flag at each save is what lets the Stop button land between
+  // scenes without threading a check through every step.
+  const save = video.save.bind(video);
+  video.save = async (...args) => {
+    if (await Video.exists({ _id: video._id, cancelRequested: true })) throw new CancelledError();
+    return save(...args);
+  };
+
   video.attempts += 1;
   video.startedAt = new Date();
   video.error = null;
@@ -32,6 +43,19 @@ export async function processVideo(video) {
     await stepAssemble(video, log);
     log.ok(`job ${video._id} complete`);
   } catch (err) {
+    if (err instanceof CancelledError) {
+      log.info(`job ${video._id} stopped by the user`);
+      video.status = STATUS.CANCELLED;
+      video.error = null;
+      video.finishedAt = new Date();
+      video.pushLog('info', 'cancelled', 'stopped by the user');
+      // Refund before saving the status: the page re-reads the account as
+      // soon as it sees "cancelled", and should see the credit back.
+      await refundCredit(video.owner);
+      await save();
+      return video;
+    }
+
     const message = err?.message ?? String(err);
     log.error(`job ${video._id} failed — ${message}`);
 
@@ -39,7 +63,7 @@ export async function processVideo(video) {
     video.error = message;
     video.finishedAt = new Date();
     video.pushLog('error', video.status, message);
-    await video.save();
+    await save();
   } finally {
     activeId = null;
   }
@@ -91,8 +115,19 @@ export const workerStatus = () => ({ busy: running, activeId });
 /** Recover jobs left mid-flight by a crash or restart. */
 export async function requeueStale() {
   const stale = [STATUS.SCRIPTING, STATUS.IMAGING, STATUS.VOICING, STATUS.ASSEMBLING];
+
+  // A job the user asked to stop is finished as stopped, not run again.
+  const stopped = await Video.find({ status: { $in: stale }, cancelRequested: true });
+  for (const v of stopped) {
+    v.status = STATUS.CANCELLED;
+    v.finishedAt = new Date();
+    v.pushLog('info', 'cancelled', 'stopped by the user');
+    await v.save();
+    await refundCredit(v.owner);
+  }
+
   const res = await Video.updateMany(
-    { status: { $in: stale } },
+    { status: { $in: stale }, cancelRequested: { $ne: true } },
     { $set: { status: STATUS.QUEUED, progress: 0 } },
   );
   if (res.modifiedCount > 0) log.warn(`requeued ${res.modifiedCount} interrupted job(s)`);

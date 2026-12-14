@@ -1,6 +1,13 @@
 /**
  * Output presets. Both are 1080-class so the FFmpeg filter chain and
  * the font sizes stay comparable between them.
+ *
+ * `caption` drives the karaoke captions in pipeline/captions.js:
+ *   fontSize       base size; a line only shrinks if it cannot fit
+ *   maxWords       words on screen at once
+ *   marginBottom   gap from the bottom of the frame to the caption line
+ *   safeWidthRatio fraction of the frame width a line may use
+ *   highlight      fill of the pill behind the word being spoken
  */
 export const FORMATS = {
   '9:16': {
@@ -8,8 +15,14 @@ export const FORMATS = {
     label: 'Vertical — Shorts / Reels / TikTok',
     width: 1080,
     height: 1920,
-    // Subtitles sit above the lower third so platform UI doesn't cover them.
-    subtitle: { fontSize: 58, marginBottom: 480, maxCharsPerLine: 28 },
+    // Captions sit above the lower third so platform UI doesn't cover them.
+    caption: {
+      fontSize: 72,
+      maxWords: 3,
+      marginBottom: 470,
+      safeWidthRatio: 0.86,
+      highlight: '0x7C3AED',
+    },
     imageAspect: '1024x1792',
   },
   '16:9': {
@@ -17,7 +30,13 @@ export const FORMATS = {
     label: 'Horizontal — YouTube / explainer',
     width: 1920,
     height: 1080,
-    subtitle: { fontSize: 46, marginBottom: 110, maxCharsPerLine: 52 },
+    caption: {
+      fontSize: 62,
+      maxWords: 4,
+      marginBottom: 130,
+      safeWidthRatio: 0.78,
+      highlight: '0x7C3AED',
+    },
     imageAspect: '1792x1024',
   },
 };

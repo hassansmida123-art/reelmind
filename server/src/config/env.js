@@ -142,16 +142,21 @@ export const env = {
   cloudflare: {
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID ?? '',
     apiToken: process.env.CLOUDFLARE_API_TOKEN ?? '',
-    // Default to a model that honours width/height. flux-1-schnell is faster
-    // but only emits 1024x1024, which has to be cropped hard for 9:16.
-    model: process.env.CLOUDFLARE_IMAGE_MODEL ?? '@cf/leonardo/lucid-origin',
+    // Default to the cheapest model by a wide margin: 4.80 neurons per
+    // 512x512 tile against lucid-origin's 636, i.e. ~77 neurons an image
+    // instead of ~1,420 measured. It only emits 1024x1024, so a 9:16 render
+    // crops; lucid-origin is the one to set when aspect matters more.
+    model: process.env.CLOUDFLARE_IMAGE_MODEL ?? '@cf/black-forest-labs/flux-1-schnell',
     accounts: collectCloudflareAccounts(),
   },
   // Hugging Face Inference Providers. FLUX.1-schnell is distilled for 4
   // steps, which makes it the cheapest and fastest option on the router.
   huggingface: {
     apiKey: process.env.HUGGINGFACE_API_KEY ?? '',
-    model: process.env.HUGGINGFACE_IMAGE_MODEL ?? 'black-forest-labs/FLUX.1-schnell',
+    // FLUX.1-schnell was retired from hf-inference (HTTP 410, "deprecated and
+    // no longer supported by provider hf-inference"), and as of this writing
+    // SD3-medium is the only text-to-image model that provider still serves.
+    model: process.env.HUGGINGFACE_IMAGE_MODEL ?? 'stabilityai/stable-diffusion-3-medium-diffusers',
     baseUrl: process.env.HUGGINGFACE_BASE_URL ?? 'https://router.huggingface.co/hf-inference/models',
     steps: Number(process.env.HUGGINGFACE_STEPS ?? 4),
   },
@@ -173,7 +178,16 @@ export const env = {
   },
   elevenlabs: {
     apiKey: process.env.ELEVENLABS_API_KEY ?? '',
-    voiceId: process.env.ELEVENLABS_VOICE_ID ?? '21m00Tcm4TlvDq8ikWAM',
+    // One voice per gender the user can pick. Both defaults are ElevenLabs
+    // "default" voices, which the free plan may use over the API; library
+    // voices such as Rachel return 402 on the free plan.
+    // ELEVENLABS_VOICE_ID is still read so existing .env files keep working.
+    voices: {
+      female: process.env.ELEVENLABS_VOICE_ID_FEMALE
+        || process.env.ELEVENLABS_VOICE_ID
+        || 'EXAVITQu4vr4xnSDxMaL', // Sarah
+      male: process.env.ELEVENLABS_VOICE_ID_MALE || 'JBFqnCBsd6RMkjVDRZzb', // George
+    },
     model: process.env.ELEVENLABS_MODEL ?? 'eleven_multilingual_v2',
   },
 

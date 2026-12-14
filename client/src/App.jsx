@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, isTerminal } from './api/client.js';
 import { usePolling } from './hooks/usePolling.js';
 import PromptForm from './components/PromptForm.jsx';
 import JobProgress from './components/JobProgress.jsx';
 import VideoPlayer from './components/VideoPlayer.jsx';
 import SceneList from './components/SceneList.jsx';
-import Library from './components/Library.jsx';
+import LibraryPage from './components/LibraryPage.jsx';
 import ProviderStatus from './components/ProviderStatus.jsx';
 
 import SignIn from './components/SignIn.jsx';
 import Accounts from './components/Accounts.jsx';
 
 export default function App() {
+  const location = useLocation();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [connectionError, setConnectionError] = useState('');
@@ -34,20 +36,31 @@ export default function App() {
   }, []);
 
   if (loading) return <main className="app" role="status">Loading ReelMind…</main>;
-  if (!user) return <SignIn connectionError={connectionError} onSignIn={(account) => {
-    setConnectionError('');
-    setUser(account);
-  }} />;
-  return <Studio key={user.id} user={user} onAccountChange={setUser} />;
+  const returnTo = location.state?.returnTo;
+  const afterSignIn = typeof returnTo === 'string' && /^\/(?![\/\\]|login(?:\/|$))/.test(returnTo)
+    ? returnTo
+    : '/create';
+  return (
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to={afterSignIn} replace /> : (
+        <SignIn connectionError={connectionError} onSignIn={(account) => {
+          setConnectionError('');
+          setUser(account);
+        }} />
+      )} />
+      <Route path="/*" element={user ? <Studio key={user.id} user={user} onAccountChange={setUser} /> : (
+        <Navigate to="/login" replace state={{ returnTo: location.pathname }} />
+      )} />
+    </Routes>
+  );
 }
 
 function Studio({ user, onAccountChange }) {
+  const navigate = useNavigate();
   const [meta, setMeta] = useState(null);
   const [metaError, setMetaError] = useState(null);
-  const [activeId, setActiveId] = useState(null);
-  const [videos, setVideos] = useState([]);
-  const [tab, setTab] = useState('create');
   const [submitError, setSubmitError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
   const [accountError, setAccountError] = useState('');
 
@@ -67,55 +80,13 @@ function Studio({ user, onAccountChange }) {
     api.meta().then(setMeta).catch((e) => setMetaError(e.message));
   }, []);
 
-  const refreshLibrary = useCallback(() => {
-    api.listVideos().then((r) => setVideos(r.videos)).catch(() => {});
-  }, []);
-
-  useEffect(() => { refreshLibrary(); }, [refreshLibrary]);
-
-  // Watch the active job until it reaches a terminal state.
-  const { data: active } = usePolling(
-    () => api.getVideo(activeId),
-    {
-      enabled: Boolean(activeId),
-      intervalMs: 1500,
-      stopWhen: (v) => {
-        if (isTerminal(v.status)) {
-          refreshLibrary();
-          setCancelling(false);
-          // A stopped video gives its credit back; show the new count.
-          if (v.status === 'cancelled') api.me().then(onAccountChange).catch(() => {});
-          return true;
-        }
-        return false;
-      },
-    },
-  );
-
-  const [submitting, setSubmitting] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
-
-  const handleCancel = async (v) => {
-    setSubmitError(null);
-    setCancelling(true);
-    try {
-      await api.cancelVideo(v.id);
-    } catch (err) {
-      setCancelling(false);
-      setSubmitError(err.message);
-    }
-  };
-  const busy = submitting || Boolean(active && !isTerminal(active.status));
-
   const handleSubmit = async (body) => {
     setSubmitError(null);
     setSubmitting(true);
     try {
       const created = await api.createVideo(body);
       onAccountChange(created.account);
-      setActiveId(created.id);
-      setTab('create');
-      refreshLibrary();
+      navigate(`/videos/${created.id}`);
     } catch (err) {
       setSubmitError(err.message);
       if (err.status === 409) api.me().then(onAccountChange).catch(() => {});
@@ -124,17 +95,16 @@ function Studio({ user, onAccountChange }) {
     }
   };
 
-  const handleDelete = async (v) => {
-    await api.deleteVideo(v.id).catch(() => {});
-    if (v.id === activeId) setActiveId(null);
-    refreshLibrary();
-  };
+  const workspace = { meta, submitting, submitError, onSubmit: handleSubmit };
 
-  const handleRetry = async (v) => {
-    await api.retryVideo(v.id).catch(() => {});
-    setActiveId(v.id);
-    setTab('create');
-  };
+  async function refreshCredits() {
+    try {
+      const account = await api.me();
+      onAccountChange((current) => current?.id === account.id ? account : current);
+    } catch (error) {
+      if (error.status !== 401) setAccountError(error.message);
+    }
+  }
 
   return (
     <div className="app">
@@ -146,13 +116,10 @@ function Studio({ user, onAccountChange }) {
             <p>AI video generator — script, images, voice, render</p>
           </div>
         </div>
-        <nav className="tabs">
-          <button className={tab === 'create' ? 'is-active' : ''} onClick={() => setTab('create')}>Create</button>
-          <button className={tab === 'library' ? 'is-active' : ''} onClick={() => setTab('library')}>
-            Library {videos.length > 0 && <span className="count">{videos.length}</span>}
-          </button>
-          {user.role === 'admin' && <button className={tab === 'accounts' ? 'is-active' : ''}
-            onClick={() => setTab('accounts')}>Accounts</button>}
+        <nav className="tabs" aria-label="Studio">
+          <NavLink to="/create">Create</NavLink>
+          <NavLink to="/library">Library</NavLink>
+          {user.role === 'admin' && <NavLink to="/accounts">Accounts</NavLink>}
         </nav>
         <div className="account-bar">
           <span>{user.email}</span>
@@ -173,46 +140,24 @@ function Studio({ user, onAccountChange }) {
       )}
 
       <main>
-        {tab === 'accounts' && user.role === 'admin' ? <Accounts /> : tab === 'create' ? (
-          <div className="columns">
-            <div className="col">
-              <PromptForm
-                formats={meta?.formats}
-                styles={meta?.styles}
-                imageAvailability={meta?.imageAvailability}
-                onSubmit={handleSubmit}
-                busy={busy}
-              />
-              {submitError && <p className="error-box">{submitError}</p>}
-              <ProviderStatus meta={meta} />
-            </div>
-
-            <div className="col">
-              {active ? (
-                <>
-                  <JobProgress video={active} onCancel={handleCancel} cancelling={cancelling} />
-                  {active.status === 'done' && <VideoPlayer video={active} />}
-                  <SceneList scenes={active.scenes} />
-                </>
-              ) : (
-                <div className="card placeholder-card">
-                  <p>Your render will appear here.</p>
-                  <p className="hint">
-                    The pipeline writes a script, generates one image per scene, records narration,
-                    then stitches everything with FFmpeg. Expect one to four minutes.
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
-          <Library
-            videos={videos}
-            onOpen={(v) => { setActiveId(v.id); setTab('create'); }}
-            onDelete={handleDelete}
-            onRetry={handleRetry}
-          />
-        )}
+        <Routes>
+          <Route index element={<Navigate to="/create" replace />} />
+          <Route path="create" element={
+            <Workspace {...workspace}>
+              <div className="card placeholder-card">
+                <p>Your render will open here after you generate a video.</p>
+                <p className="hint">
+                  The pipeline writes a script, generates one image per scene, records narration,
+                  then stitches everything with FFmpeg. Expect one to four minutes.
+                </p>
+              </div>
+            </Workspace>
+          } />
+          <Route path="library" element={<LibraryPage />} />
+          <Route path="videos/:id" element={<VideoRoute workspace={workspace} onCancelled={refreshCredits} />} />
+          <Route path="accounts" element={user.role === 'admin' ? <Accounts /> : <Navigate to="/create" replace />} />
+          <Route path="*" element={<Navigate to="/create" replace />} />
+        </Routes>
       </main>
 
       <footer>
@@ -220,5 +165,75 @@ function Studio({ user, onAccountChange }) {
         {meta && <span>ffmpeg {meta.toolchain.ffmpeg ? 'ready' : 'missing'}</span>}
       </footer>
     </div>
+  );
+}
+
+function Workspace({ meta, submitting, submitError, onSubmit, rendering, children }) {
+  return (
+    <div className="columns">
+      <div className="col">
+        <PromptForm
+          formats={meta?.formats}
+          styles={meta?.styles}
+          imageAvailability={meta?.imageAvailability}
+          onSubmit={onSubmit}
+          busy={submitting || rendering}
+        />
+        {submitError && <p className="error-box" role="alert">{submitError}</p>}
+        <ProviderStatus meta={meta} />
+      </div>
+      <div className="col">{children}</div>
+    </div>
+  );
+}
+
+function VideoRoute({ workspace, onCancelled }) {
+  const { id } = useParams();
+  return <VideoWorkspace key={id} id={id} workspace={workspace} onCancelled={onCancelled} />;
+}
+
+function VideoWorkspace({ id, workspace, onCancelled }) {
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
+  const { data: video, error, setData } = usePolling(
+    (signal) => api.getVideo(id, signal),
+    {
+      stopWhen: (item) => {
+        if (item.status === 'cancelled') onCancelled();
+        return isTerminal(item.status);
+      },
+      shouldRetry: (reason) => !reason.status || reason.status >= 500 || reason.status === 429,
+    },
+  );
+
+  async function rename(title) {
+    setData(await api.renameVideo(id, title));
+  }
+
+  async function stopRender() {
+    setCancelling(true);
+    setCancelError('');
+    try {
+      await api.cancelVideo(id);
+    } catch (reason) {
+      setCancelError(reason.message);
+      setCancelling(false);
+    }
+  }
+
+  return (
+    <Workspace {...workspace} rendering={video ? !isTerminal(video.status) : !error}>
+      <Link to="/library">Back to library</Link>
+      {!video && !error && <p role="status">Loading video…</p>}
+      {error && <p className="error-box" role="alert">Could not load the video. {error}</p>}
+      {cancelError && <p className="error-box" role="alert">{cancelError}</p>}
+      {video && (
+        <>
+          <JobProgress video={video} onCancel={stopRender} cancelling={cancelling} />
+          {video.status === 'done' && <VideoPlayer video={video} onRename={rename} />}
+          <SceneList scenes={video.scenes} />
+        </>
+      )}
+    </Workspace>
   );
 }

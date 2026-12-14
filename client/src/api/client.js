@@ -50,9 +50,10 @@ export const api = {
   getVideo: (id) => request(`/videos/${id}`),
   deleteVideo: (id) => request(`/videos/${id}`, { method: 'DELETE' }),
   retryVideo: (id) => request(`/videos/${id}/retry`, { method: 'POST' }),
+  cancelVideo: (id) => request(`/videos/${id}/cancel`, { method: 'POST' }),
 };
 
-export const TERMINAL = ['done', 'failed'];
+export const TERMINAL = ['done', 'failed', 'cancelled'];
 export const isTerminal = (status) => TERMINAL.includes(status);
 
 export const STEP_LABELS = {
@@ -63,6 +64,7 @@ export const STEP_LABELS = {
   assembling: 'Rendering video',
   done: 'Finished',
   failed: 'Failed',
+  cancelled: 'Stopped',
 };
 
 export function formatBytes(n) {

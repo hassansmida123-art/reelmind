@@ -7,6 +7,7 @@ import {
   AUTO_PROVIDER, imageProviderAvailability, imageProviderNames,
 } from '../providers/image/index.js';
 import { publicUrl, remove } from '../storage/index.js';
+import { refundCredit } from '../pipeline/cancel.js';
 import { makeLogger } from '../utils/logger.js';
 
 const log = makeLogger('api');
@@ -25,6 +26,7 @@ const present = (v) => ({
   imageProvider: v.imageProvider,
 
   status: v.status,
+  cancelRequested: v.cancelRequested,
   progress: v.progress,
   error: v.error,
   attempts: v.attempts,
@@ -184,4 +186,42 @@ export async function retryVideo(req, res) {
   await video.save();
 
   return res.status(202).json(present(video));
+}
+
+const RUNNING = [STATUS.SCRIPTING, STATUS.IMAGING, STATUS.VOICING, STATUS.ASSEMBLING];
+
+export async function cancelVideo(req, res) {
+  if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
+  const mine = { _id: req.params.id, ...ownership(req.user) };
+
+  // Still queued: the worker has not claimed it, so it stops right here.
+  // The status check and write are one operation, so the worker cannot
+  // claim it in between.
+  const queued = await Video.findOneAndUpdate(
+    { ...mine, status: STATUS.QUEUED },
+    { $set: { status: STATUS.CANCELLED, finishedAt: new Date(), cancelRequested: true } },
+    { new: true },
+  );
+  if (queued) {
+    queued.pushLog('info', 'cancelled', 'stopped by the user');
+    await queued.save();
+    await refundCredit(queued.owner);
+    log.info(`stopped ${queued._id} before it started`);
+    return res.json(present(queued));
+  }
+
+  // Mid-render: flag it, and the worker stops at its next save.
+  const running = await Video.findOneAndUpdate(
+    { ...mine, status: { $in: RUNNING } },
+    { $set: { cancelRequested: true } },
+    { new: true },
+  );
+  if (running) {
+    log.info(`stop requested for ${running._id}`);
+    return res.status(202).json(present(running));
+  }
+
+  const exists = await Video.exists(mine);
+  if (!exists) return res.status(404).json({ error: 'not found' });
+  return res.status(409).json({ error: 'This video is not being generated.' });
 }

@@ -12,7 +12,7 @@ import { accountStatus } from '../providers/image/cloudflare.js';
 import { voiceProviderNames } from '../providers/voice/index.js';
 import { workerStatus } from '../pipeline/worker.js';
 import {
-  createVideo, listVideos, getVideo, deleteVideo, retryVideo,
+  createVideo, listVideos, getVideo, deleteVideo, retryVideo, cancelVideo,
 } from '../controllers/videoController.js';
 
 const router = Router();
@@ -70,5 +70,6 @@ router.get('/videos', wrap(listVideos));
 router.get('/videos/:id', wrap(getVideo));
 router.delete('/videos/:id', wrap(deleteVideo));
 router.post('/videos/:id/retry', wrap(retryVideo));
+router.post('/videos/:id/cancel', wrap(cancelVideo));
 
 export default router;

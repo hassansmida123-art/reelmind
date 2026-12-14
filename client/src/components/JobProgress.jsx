@@ -1,23 +1,37 @@
-import { STEP_LABELS } from '../api/client.js';
+import { STEP_LABELS, isTerminal } from '../api/client.js';
 
 const STEPS = ['queued', 'scripting', 'imaging', 'voicing', 'assembling', 'done'];
 
-export default function JobProgress({ video }) {
+export default function JobProgress({ video, onCancel, cancelling }) {
   if (!video) return null;
 
   const failed = video.status === 'failed';
+  const stopped = video.status === 'cancelled';
+  const stopping = !isTerminal(video.status) && (cancelling || video.cancelRequested);
   const currentIndex = STEPS.indexOf(video.status);
 
   return (
     <div className="card job-progress">
       <div className="job-head">
         <h3>{video.title || video.prompt}</h3>
-        <span className={`badge badge-${video.status}`}>{STEP_LABELS[video.status] ?? video.status}</span>
+        <div className="job-actions">
+          <span className={`badge badge-${video.status}`}>{STEP_LABELS[video.status] ?? video.status}</span>
+          {!isTerminal(video.status) && onCancel && (
+            <button
+              type="button"
+              className="btn btn-sm btn-stop"
+              onClick={() => onCancel(video)}
+              disabled={stopping}
+            >
+              {stopping ? 'Stopping…' : '■ Stop'}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="bar">
         <div
-          className={`bar-fill ${failed ? 'is-failed' : ''}`}
+          className={`bar-fill ${failed ? 'is-failed' : ''} ${stopped ? 'is-stopped' : ''}`}
           style={{ width: `${video.progress}%` }}
         />
       </div>
@@ -35,6 +49,16 @@ export default function JobProgress({ video }) {
           );
         })}
       </ol>
+
+      {stopping && (
+        <p className="hint">Stopping after the current scene finishes…</p>
+      )}
+
+      {stopped && (
+        <p className="hint">
+          <strong>Stopped.</strong> Nothing was rendered, and your video credit was given back.
+        </p>
+      )}
 
       {failed && (
         <p className="error-box">

@@ -15,6 +15,7 @@ export const STATUS = {
   ASSEMBLING: 'assembling',
   DONE: 'done',
   FAILED: 'failed',
+  CANCELLED: 'cancelled',
 };
 
 /** Ordered for progress-bar math on the client. */
@@ -92,6 +93,9 @@ const videoSchema = new mongoose.Schema(
 
     // --- job state ---
     status: { type: String, enum: Object.values(STATUS), default: STATUS.QUEUED, index: true },
+    // Set by the Stop button while the worker is mid-render; the worker
+    // sees it at its next save and stops (see pipeline/cancel.js).
+    cancelRequested: { type: Boolean, default: false },
     progress: { type: Number, default: 0, min: 0, max: 100 },
     error: { type: String, default: null },
     attempts: { type: Number, default: 0 },

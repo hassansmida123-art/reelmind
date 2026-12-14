@@ -79,6 +79,7 @@ export const env = {
   publicBaseUrl: process.env.PUBLIC_BASE_URL ?? `http://localhost:${process.env.PORT ?? 5000}`,
 
   mongoUri: process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/reelmind',
+  jwtSecret: (process.env.JWT_SECRET ?? '').trim(),
 
   // Ordered provider chains. "mock" is the offline safety net.
   chains: {

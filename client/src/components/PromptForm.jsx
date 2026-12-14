@@ -109,15 +109,27 @@ export default function PromptForm({ formats, styles, imageAvailability, onSubmi
         />
       </div>
 
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={subtitles}
-          onChange={(e) => setSubtitles(e.target.checked)}
-          disabled={busy}
-        />
-        <span>Burn subtitles into the video</span>
-      </label>
+      <div className={`caption-toggle ${subtitles ? 'is-on' : ''}`}>
+        <label className="switch">
+          <input
+            type="checkbox"
+            checked={subtitles}
+            onChange={(e) => setSubtitles(e.target.checked)}
+            disabled={busy}
+          />
+          <span className="switch-track" aria-hidden="true" />
+          <span className="switch-label">
+            <strong>Captions</strong>
+            <small>{subtitles ? 'Burned into the video, word by word' : 'No text on screen'}</small>
+          </span>
+        </label>
+
+        {/* Shows the style the renderer will actually produce, so the
+            choice is not made from a word like "captions" alone. */}
+        <p className="caption-sample" aria-hidden="true">
+          <span>WORD</span> <span className="is-active">BY</span> <span>WORD</span>
+        </p>
+      </div>
 
       <button
         className="btn btn-primary btn-lg"

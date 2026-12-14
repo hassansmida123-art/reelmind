@@ -1,7 +1,7 @@
 # ReelMind
 
 A MERN web app that turns a one-line prompt into a narrated video with images,
-subtitles and motion — built on free AI tiers.
+word-by-word captions and motion — built on free AI tiers.
 
 ```
   prompt ──▶ SCRIPT AI ──▶ IMAGE AI ──▶ VOICE AI ──▶ FFMPEG ──▶ final.mp4
@@ -65,6 +65,8 @@ Four steps, in `server/src/pipeline/steps/`:
 | 2 | `2-images.js` | One still image per scene |
 | 3 | `3-voice.js`  | One narration clip per scene, duration measured with `ffprobe` |
 | 4 | `4-assemble.js` | Ken Burns motion, burned-in captions, concat, mux |
+
+The captions themselves are built in `pipeline/captions.js` — see below.
 
 **Why audio is generated per scene, not as one file.** Each clip's measured
 length is what decides how long its still image stays on screen. One combined
@@ -382,9 +384,36 @@ client/
 
 ---
 
-## Two FFmpeg gotchas worth knowing
+## Captions
 
-Both cost real debugging time and are commented in `4-assemble.js`:
+Captions use the short-form style: two or three words on one line, bold
+uppercase, white with a heavy outline, and a filled violet pill that jumps from
+word to word as each one is spoken. They can be switched off per video — the
+**Captions** toggle on the form, `subtitles` in the API body.
+
+The build lives in `pipeline/captions.js`; the sizes, position and highlight
+colour for each output format are in `pipeline/formats.js`.
+
+**Timings are estimated, not measured.** There are no word-level timestamps to
+work from — the voice step only measures each scene's total audio length with
+`ffprobe`. That duration is shared out over the scene's words in proportion to
+how long each takes to say: a fixed per-word cost plus one unit per letter,
+plus a beat on punctuation. Narration is read at an even pace, and the pill
+only has to land inside a word's own slot to read as synchronised. True
+word-level timing needs a forced aligner, which is on the roadmap.
+
+**Word widths come out of the font file.** Each word is its own `drawtext` at
+an explicit `x`, because FFmpeg cannot tell one `drawtext` how wide the one
+before it turned out to be. `utils/fontMetrics.js` is a small TrueType reader
+that pulls real advances from the font's `hmtx` table. A generic metrics table
+is 10% or more off, which is the difference between even word gaps with the
+pill hugging its word, and both of them visibly nudged.
+
+---
+
+## Three FFmpeg gotchas worth knowing
+
+All three cost real debugging time:
 
 1. **Windows font paths must be escaped inside filters.**
    `C:\Windows\Fonts\arial.ttf` becomes `C\:/Windows/Fonts/arial.ttf`, or the
@@ -393,7 +422,14 @@ Both cost real debugging time and are commented in `4-assemble.js`:
 
 2. **Inside `drawbox`, `w`/`h` are the box's own dimensions, not the frame's.**
    The frame is `iw`/`ih`. Using `h` silently clamps the box to the top of the
-   picture instead of placing it at the bottom.
+   picture instead of placing it at the bottom. `captions.js` sidesteps this by
+   working out every pill's geometry in Node and passing plain numbers.
+
+3. **`drawtext`'s `y` is the top of that string's own ink, not a fixed line.**
+   So `ETE` and `ÉTÉ` given the same `y` sit at different heights, and a
+   caption line wobbles word to word. `y_align=baseline` fixes it, but it only
+   exists from FFmpeg 7.0 and passing an unknown option is a hard error, so
+   `drawtextSupportsYAlign()` probes for it once and falls back instead.
 
 ---
 
@@ -401,7 +437,7 @@ Both cost real debugging time and are commented in `4-assemble.js`:
 
 - [ ] User accounts (the `owner` field on `Video` is already reserved)
 - [ ] Background music track with ducking under narration
-- [ ] Word-level subtitle timing instead of one caption per scene
+- [ ] Forced alignment for true word-level caption timing (it is estimated today)
 - [ ] Cloudflare R2 storage driver
 - [ ] Deployment (needs a container host — serverless cannot run FFmpeg)
 
@@ -416,6 +452,8 @@ which provider each stage will actually use.
 | No sound | `mock` voice provider; install a key or use `sapi` on Windows |
 | `ECONNREFUSED 27017` | MongoDB is not running |
 | Captions missing | No TTF font found; `doctor` will say so |
+| Captions show but the highlight pill does not | The image behind it is the same violet; change `caption.highlight` in `formats.js` |
+| Caption words unevenly spaced | Font metrics unreadable, so `fontMetrics.js` fell back to its generic table |
 | Cloudflare `HTTP 410` | Model deprecated — list live models (see above) |
 | Cloudflare `HTTP 400` width/height | Model does not accept dimensions; use a Leonardo model |
 | ElevenLabs `HTTP 402` | Free tier cannot use Voice Library voices |

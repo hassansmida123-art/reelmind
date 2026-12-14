@@ -107,6 +107,8 @@ const videoSchema = new mongoose.Schema(
 );
 
 videoSchema.index({ status: 1, createdAt: 1 });
+videoSchema.index({ owner: 1, createdAt: -1 });
+videoSchema.index({ createdAt: -1 });
 
 videoSchema.methods.pushLog = function pushLog(level, step, message) {
   this.log.push({ level, step, message });

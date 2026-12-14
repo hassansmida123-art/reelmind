@@ -4,42 +4,38 @@ import { useEffect, useRef, useState } from 'react';
  * Poll a function on an interval until `stopWhen` says to stop.
  *
  * A render takes minutes, so the client cannot simply await the POST.
- * It queues the job, then watches the job document until it reaches a
- * terminal state. Websockets would be tidier; polling is a few lines and
- * cannot get wedged.
+ * It queues the job, then watches the job document until it finishes.
  */
-export function usePolling(fn, { intervalMs = 1500, enabled = true, stopWhen } = {}) {
+export function usePolling(fn, { intervalMs = 1500, stopWhen, shouldRetry } = {}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
-  const savedFn = useRef(fn);
-  savedFn.current = fn;
+  const callbacks = useRef({ fn, stopWhen, shouldRetry });
+  callbacks.current = { fn, stopWhen, shouldRetry };
 
   useEffect(() => {
-    if (!enabled) return undefined;
-
-    let cancelled = false;
+    const controller = new AbortController();
     let timer;
 
     const run = async () => {
       try {
-        const result = await savedFn.current();
-        if (cancelled) return;
+        const result = await callbacks.current.fn(controller.signal);
+        if (controller.signal.aborted) return;
         setData(result);
         setError(null);
-        if (stopWhen?.(result)) return;
+        if (!callbacks.current.stopWhen?.(result)) timer = setTimeout(run, intervalMs);
       } catch (err) {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setError(err.message);
+        if (callbacks.current.shouldRetry?.(err)) timer = setTimeout(run, Math.max(5000, intervalMs));
       }
-      timer = setTimeout(run, intervalMs);
     };
 
     run();
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(timer);
     };
-  }, [enabled, intervalMs, stopWhen]);
+  }, [intervalMs]);
 
   return { data, error, setData };
 }

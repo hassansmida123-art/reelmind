@@ -46,8 +46,9 @@ export const api = {
   health: () => request('/health'),
 
   createVideo: (body) => request('/videos', { method: 'POST', body: JSON.stringify(body) }),
-  listVideos: () => request('/videos'),
-  getVideo: (id) => request(`/videos/${id}`),
+  listVideos: (signal) => request('/videos?view=summary', { signal }),
+  getVideo: (id, signal) => request(`/videos/${encodeURIComponent(id)}`, { signal }),
+  renameVideo: (id, title) => request(`/videos/${id}`, json('PATCH', { title })),
   deleteVideo: (id) => request(`/videos/${id}`, { method: 'DELETE' }),
   retryVideo: (id) => request(`/videos/${id}/retry`, { method: 'POST' }),
   cancelVideo: (id) => request(`/videos/${id}/cancel`, { method: 'POST' }),

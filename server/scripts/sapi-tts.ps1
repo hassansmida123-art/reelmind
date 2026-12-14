@@ -11,6 +11,7 @@ param(
   [Parameter(Mandatory = $true)][string]$TextFile,
   [Parameter(Mandatory = $true)][string]$OutFile,
   [string]$Lang = 'en',
+  [ValidateSet('Male', 'Female')][string]$Gender = 'Female',
   [int]$Rate = 0
 )
 
@@ -23,10 +24,13 @@ if ([string]::IsNullOrWhiteSpace($text)) { throw 'TextFile is empty' }
 
 $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
 
-# Prefer a voice whose culture matches the requested language.
-$match = $synth.GetInstalledVoices() |
-  Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $Lang } |
-  Select-Object -First 1
+# Prefer a voice in the requested language AND gender, then any voice in the
+# language. Many Windows installs ship only female voices, so a male request
+# can still come out female here; ElevenLabs is where the choice is reliable.
+$inLang = $synth.GetInstalledVoices() |
+  Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $Lang }
+$match = $inLang | Where-Object { "$($_.VoiceInfo.Gender)" -eq $Gender } | Select-Object -First 1
+if (-not $match) { $match = $inLang | Select-Object -First 1 }
 
 if ($match) { $synth.SelectVoice($match.VoiceInfo.Name) }
 

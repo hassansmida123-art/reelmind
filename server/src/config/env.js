@@ -178,7 +178,16 @@ export const env = {
   },
   elevenlabs: {
     apiKey: process.env.ELEVENLABS_API_KEY ?? '',
-    voiceId: process.env.ELEVENLABS_VOICE_ID ?? '21m00Tcm4TlvDq8ikWAM',
+    // One voice per gender the user can pick. Both defaults are ElevenLabs
+    // "default" voices, which the free plan may use over the API; library
+    // voices such as Rachel return 402 on the free plan.
+    // ELEVENLABS_VOICE_ID is still read so existing .env files keep working.
+    voices: {
+      female: process.env.ELEVENLABS_VOICE_ID_FEMALE
+        || process.env.ELEVENLABS_VOICE_ID
+        || 'EXAVITQu4vr4xnSDxMaL', // Sarah
+      male: process.env.ELEVENLABS_VOICE_ID_MALE || 'JBFqnCBsd6RMkjVDRZzb', // George
+    },
     model: process.env.ELEVENLABS_MODEL ?? 'eleven_multilingual_v2',
   },
 

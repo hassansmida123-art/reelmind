@@ -10,8 +10,9 @@ import { assertOk, fetchWithTimeout } from '../chain.js';
  * render. Check their current limits and licence terms yourself before
  * using any output beyond coursework.
  */
-export async function elevenlabsVoice({ text }) {
-  const { apiKey, voiceId, model } = env.elevenlabs;
+export async function elevenlabsVoice({ text, gender = 'female' }) {
+  const { apiKey, voices, model } = env.elevenlabs;
+  const voiceId = voices[gender] ?? voices.female;
   const url = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`;
 
   const res = await fetchWithTimeout(

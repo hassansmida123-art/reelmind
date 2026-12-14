@@ -67,6 +67,8 @@ const videoSchema = new mongoose.Schema(
     targetSeconds: { type: Number, default: 45, min: 10, max: 180 },
     language: { type: String, default: 'en' },
     subtitles: { type: Boolean, default: true },
+    // Narrator voice the user picked. Older videos have none and read as female.
+    voiceGender: { type: String, enum: ['female', 'male'], default: 'female' },
 
     // Which image provider the user asked for. null means "use the chain",
     // which is the old behaviour and stays the default. A named provider is

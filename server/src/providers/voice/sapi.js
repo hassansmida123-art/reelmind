@@ -13,7 +13,7 @@ import { SERVER_ROOT } from '../../config/env.js';
  * afternoon of test renders will exhaust it. Build with sapi, demo with
  * ElevenLabs.
  */
-export async function sapiVoice({ text, language = 'en' }) {
+export async function sapiVoice({ text, language = 'en', gender = 'female' }) {
   if (process.platform !== 'win32') throw new Error('sapi is Windows-only');
 
   const script = path.join(SERVER_ROOT, 'scripts', 'sapi-tts.ps1');
@@ -34,6 +34,7 @@ export async function sapiVoice({ text, language = 'en' }) {
         '-TextFile', textFile,
         '-OutFile', wavFile,
         '-Lang', language.slice(0, 2),
+        '-Gender', gender === 'male' ? 'Male' : 'Female',
       ],
       { timeoutMs: 90_000, label: 'sapi' },
     );

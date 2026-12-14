@@ -2,6 +2,11 @@ import { useState } from 'react';
 import ImageProviderPicker from './ImageProviderPicker.jsx';
 import StylePicker from './StylePicker.jsx';
 
+const VOICES = [
+  { key: 'female', label: 'Female', icon: '♀' },
+  { key: 'male', label: 'Male', icon: '♂' },
+];
+
 const EXAMPLES = [
   'why cats purr',
   'how the Sahara desert was once green',
@@ -17,6 +22,7 @@ export default function PromptForm({ formats, styles, imageAvailability, onSubmi
   const [language, setLanguage] = useState('en');
   const [subtitles, setSubtitles] = useState(true);
   const [imageProvider, setImageProvider] = useState('auto');
+  const [voiceGender, setVoiceGender] = useState('female');
 
   const picked = (imageAvailability ?? []).find((p) => p.name === imageProvider);
   const blocked = Boolean(picked && !picked.available);
@@ -28,7 +34,7 @@ export default function PromptForm({ formats, styles, imageAvailability, onSubmi
     // and keeps the reason next to the control that caused it.
     if (blocked) return;
     onSubmit({
-      prompt: prompt.trim(), format, style, targetSeconds, language, subtitles, imageProvider,
+      prompt: prompt.trim(), format, style, targetSeconds, language, subtitles, imageProvider, voiceGender,
     });
   };
 
@@ -98,6 +104,31 @@ export default function PromptForm({ formats, styles, imageAvailability, onSubmi
             <option value="fr">Français</option>
           </select>
         </label>
+      </div>
+
+      <div className="field-row">
+        <div className="field">
+          <span className="field-label">Voice-over</span>
+          <div className="format-picker" role="radiogroup" aria-label="Voice-over">
+            {VOICES.map((v) => (
+              <button
+                key={v.key}
+                type="button"
+                role="radio"
+                aria-checked={voiceGender === v.key}
+                className={`format-option voice-option ${voiceGender === v.key ? 'is-active' : ''}`}
+                onClick={() => setVoiceGender(v.key)}
+                disabled={busy}
+              >
+                <span className="voice-icon" aria-hidden="true">{v.icon}</span>
+                <strong>{v.label}</strong>
+              </button>
+            ))}
+          </div>
+          <small className="hint">
+            ElevenLabs voice. If ElevenLabs is out of credits, the Windows fallback may only have a female voice.
+          </small>
+        </div>
       </div>
 
       <div className="field-row">

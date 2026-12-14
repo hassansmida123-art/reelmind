@@ -21,6 +21,7 @@ const present = (v) => ({
   targetSeconds: v.targetSeconds,
   language: v.language,
   subtitles: v.subtitles,
+  voiceGender: v.voiceGender,
   imageProvider: v.imageProvider,
 
   status: v.status,
@@ -51,13 +52,15 @@ const present = (v) => ({
   finishedAt: v.finishedAt,
 });
 
+const VOICE_GENDERS = ['female', 'male'];
+
 const badId = (id) => !mongoose.Types.ObjectId.isValid(id);
 
 const ownership = (user) => user.role === 'admin' ? {} : { owner: user.id };
 
 export async function createVideo(req, res) {
   const {
-    prompt, format, style, targetSeconds, language, subtitles, imageProvider,
+    prompt, format, style, targetSeconds, language, subtitles, imageProvider, voiceGender,
   } = req.body ?? {};
 
   if (typeof prompt !== 'string' || prompt.trim().length < 3) {
@@ -73,6 +76,10 @@ export async function createVideo(req, res) {
   const seconds = Number(targetSeconds ?? 45);
   if (!Number.isFinite(seconds) || seconds < 10 || seconds > 180) {
     return res.status(400).json({ error: 'targetSeconds must be between 10 and 180' });
+  }
+
+  if (voiceGender != null && !VOICE_GENDERS.includes(voiceGender)) {
+    return res.status(400).json({ error: `voiceGender must be one of: ${VOICE_GENDERS.join(', ')}` });
   }
 
   if (prompt.trim().length > 2000 || (language != null && typeof language !== 'string')) {
@@ -122,6 +129,7 @@ export async function createVideo(req, res) {
       targetSeconds: Math.round(seconds),
       language: (language ?? 'en').slice(0, 5),
       subtitles: subtitles !== false,
+      voiceGender: voiceGender ?? 'female',
       imageProvider: chosenProvider,
       status: STATUS.QUEUED,
     });

@@ -12,7 +12,7 @@ import { accountStatus } from '../providers/image/cloudflare.js';
 import { voiceProviderNames } from '../providers/voice/index.js';
 import { workerStatus } from '../pipeline/worker.js';
 import {
-  createVideo, listVideos, getVideo, deleteVideo, retryVideo, cancelVideo,
+  createVideo, listVideos, getVideo, updateVideo, deleteVideo, retryVideo, cancelVideo,
 } from '../controllers/videoController.js';
 
 const router = Router();
@@ -68,6 +68,7 @@ router.use('/videos', requireUser);
 router.post('/videos', wrap(createVideo));
 router.get('/videos', wrap(listVideos));
 router.get('/videos/:id', wrap(getVideo));
+router.patch('/videos/:id', wrap(updateVideo));
 router.delete('/videos/:id', wrap(deleteVideo));
 router.post('/videos/:id/retry', wrap(retryVideo));
 router.post('/videos/:id/cancel', wrap(cancelVideo));

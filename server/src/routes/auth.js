@@ -1,20 +1,20 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Router } from 'express';
+import { errors, jwtVerify, SignJWT } from 'jose';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { User, presentUser } from '../models/User.js';
+import { Session } from '../models/Session.js';
 
 const router = Router();
 const derive = promisify(scrypt);
-const lifetime = 7 * 24 * 60 * 60 * 1000;
+const lifetimeSeconds = 7 * 24 * 60 * 60;
 const cookie = 'reelmind_session';
 const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: env.nodeEnv === 'production', path: '/' };
-const Session = mongoose.model('Session', new mongoose.Schema({
-  tokenHash: { type: String, unique: true, required: true },
-  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  expiresAt: { type: Date, expires: 0, required: true },
-}));
+const issuer = 'reelmind';
+const audience = 'reelmind-web';
+const signingKey = new TextEncoder().encode(env.jwtSecret);
 
 const normalizeEmail = (email) => typeof email === 'string' ? email.trim().toLowerCase() : '';
 const validEmail = (email) => email.length <= 254 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email);
@@ -28,6 +28,7 @@ async function hashPassword(password) {
 }
 
 export async function initializeAccounts() {
+  if (signingKey.length < 32) throw new Error('Set JWT_SECRET to a random value of at least 32 bytes in server/.env');
   await Promise.all([User.init(), Session.init()]);
   const password = process.env.ADMIN_PASSWORD;
   if (!adminEmail && !password) return;
@@ -53,10 +54,20 @@ async function clearSession(req) {
 }
 
 async function signIn(req, res, user, status) {
+  const now = Math.floor(Date.now() / 1000);
+  const expiresAt = now + lifetimeSeconds;
+  const token = await new SignJWT({})
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer(issuer)
+    .setAudience(audience)
+    .setSubject(user.id)
+    .setJti(randomUUID())
+    .setIssuedAt(now)
+    .setExpirationTime(expiresAt)
+    .sign(signingKey);
   await clearSession(req);
-  const token = randomBytes(32).toString('hex');
-  await Session.create({ tokenHash: hashToken(token), user: user.id, expiresAt: new Date(Date.now() + lifetime) });
-  res.cookie(cookie, token, { ...cookieOptions, maxAge: lifetime });
+  await Session.create({ tokenHash: hashToken(token), user: user.id, expiresAt: new Date(expiresAt * 1000) });
+  res.cookie(cookie, token, { ...cookieOptions, maxAge: lifetimeSeconds * 1000 });
   res.status(status).json(presentUser(user));
 }
 
@@ -68,10 +79,29 @@ export function requireDatabase(_req, res, next) {
 export async function requireUser(req, res, next) {
   res.set('Cache-Control', 'no-store');
   const token = requestToken(req);
-  if (!token) return res.status(401).json({ error: 'Sign in to continue.' });
+  const unauthorized = () => res.status(401).json({ error: 'Sign in to continue.' });
+  if (!token) return unauthorized();
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(token, signingKey, {
+      algorithms: ['HS256'],
+      typ: 'JWT',
+      issuer,
+      audience,
+      requiredClaims: ['sub', 'iat', 'exp', 'jti'],
+    }));
+  } catch (error) {
+    if (error instanceof errors.JOSEError) return unauthorized();
+    throw error;
+  }
+  if (!mongoose.isObjectIdOrHexString(payload.sub)) return unauthorized();
   if (mongoose.connection.readyState !== 1) return requireDatabase(req, res, next);
-  const session = await Session.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } }).populate('user');
-  if (!session?.user) return res.status(401).json({ error: 'Sign in to continue.' });
+  const session = await Session.findOne({
+    tokenHash: hashToken(token),
+    user: payload.sub,
+    expiresAt: { $gt: new Date() },
+  }).populate('user');
+  if (!session?.user) return unauthorized();
   req.user = session.user;
   next();
 }

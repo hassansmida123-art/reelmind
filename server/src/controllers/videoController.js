@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Video, STATUS } from '../models/Video.js';
+import { User, presentUser, videoLimits } from '../models/User.js';
 import { FORMATS } from '../pipeline/formats.js';
 import { STYLES, DEFAULT_STYLE } from '../pipeline/styles.js';
 import {
@@ -52,6 +53,8 @@ const present = (v) => ({
 
 const badId = (id) => !mongoose.Types.ObjectId.isValid(id);
 
+const ownership = (user) => user.role === 'admin' ? {} : { owner: user.id };
+
 export async function createVideo(req, res) {
   const {
     prompt, format, style, targetSeconds, language, subtitles, imageProvider,
@@ -70,6 +73,10 @@ export async function createVideo(req, res) {
   const seconds = Number(targetSeconds ?? 45);
   if (!Number.isFinite(seconds) || seconds < 10 || seconds > 180) {
     return res.status(400).json({ error: 'targetSeconds must be between 10 and 180' });
+  }
+
+  if (prompt.trim().length > 2000 || (language != null && typeof language !== 'string')) {
+    return res.status(400).json({ error: 'Use a prompt of up to 2,000 characters and a valid language.' });
   }
 
   // A chosen provider is checked HERE, before the job is queued. Finding out
@@ -96,38 +103,54 @@ export async function createVideo(req, res) {
     chosenProvider = imageProvider;
   }
 
-  const video = await Video.create({
-    prompt: prompt.trim(),
-    format: format ?? '9:16',
-    style: style ?? DEFAULT_STYLE,
-    targetSeconds: Math.round(seconds),
-    language: (language ?? 'en').slice(0, 5),
-    subtitles: subtitles !== false,
-    imageProvider: chosenProvider,
-    status: STATUS.QUEUED,
-  });
+  const limit = videoLimits[req.user.role];
+  const quota = limit === null ? {} : { videosUsed: { $lt: limit } };
+  const account = await User.findOneAndUpdate(
+    { _id: req.user.id, role: req.user.role, ...quota },
+    { $inc: { videosUsed: 1 } },
+    { new: true },
+  );
+  if (!account) return res.status(409).json({ error: 'Video limit reached or account role changed. Refresh your account to continue.' });
+
+  let video;
+  try {
+    video = await Video.create({
+      owner: account.id,
+      prompt: prompt.trim(),
+      format: format ?? '9:16',
+      style: style ?? DEFAULT_STYLE,
+      targetSeconds: Math.round(seconds),
+      language: (language ?? 'en').slice(0, 5),
+      subtitles: subtitles !== false,
+      imageProvider: chosenProvider,
+      status: STATUS.QUEUED,
+    });
+  } catch (error) {
+    await User.updateOne({ _id: account.id }, { $inc: { videosUsed: -1 } });
+    throw error;
+  }
 
   log.ok(`queued ${video._id}`);
   // 202: accepted, not finished. The client polls GET /api/videos/:id.
-  return res.status(202).json(present(video));
+  return res.status(202).json({ ...present(video), account: presentUser(account) });
 }
 
 export async function listVideos(req, res) {
   const limit = Math.min(Number(req.query.limit ?? 30), 100);
-  const videos = await Video.find().sort({ createdAt: -1 }).limit(limit);
+  const videos = await Video.find(ownership(req.user)).sort({ createdAt: -1 }).limit(limit);
   return res.json({ count: videos.length, videos: videos.map(present) });
 }
 
 export async function getVideo(req, res) {
   if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
-  const video = await Video.findById(req.params.id);
+  const video = await Video.findOne({ _id: req.params.id, ...ownership(req.user) });
   if (!video) return res.status(404).json({ error: 'not found' });
   return res.json(present(video));
 }
 
 export async function deleteVideo(req, res) {
   if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
-  const video = await Video.findById(req.params.id);
+  const video = await Video.findOne({ _id: req.params.id, ...ownership(req.user) });
   if (!video) return res.status(404).json({ error: 'not found' });
 
   for (const key of [video.videoPath, video.thumbnailPath, ...video.scenes.flatMap((s) => [s.imagePath, s.audioPath])]) {
@@ -141,9 +164,9 @@ export async function deleteVideo(req, res) {
 
 export async function retryVideo(req, res) {
   if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
-  const video = await Video.findById(req.params.id);
+  const video = await Video.findOne({ _id: req.params.id, ...ownership(req.user) });
   if (!video) return res.status(404).json({ error: 'not found' });
-  if (video.status === STATUS.DONE) return res.status(409).json({ error: 'already finished' });
+  if (video.status !== STATUS.FAILED) return res.status(409).json({ error: 'Only failed renders can be retried.' });
 
   video.status = STATUS.QUEUED;
   video.progress = 0;

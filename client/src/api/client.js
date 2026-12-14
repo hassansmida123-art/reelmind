@@ -21,11 +21,27 @@ async function request(path, options = {}) {
     throw new Error(`server returned non-JSON: ${text.slice(0, 120)}`);
   }
 
-  if (!res.ok) throw new Error(data?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) {
+    const error = new Error(data?.error ?? `HTTP ${res.status}`);
+    error.status = res.status;
+    if (res.status === 401 && !['/auth/login', '/auth/signup', '/auth/me'].includes(path)) {
+      window.dispatchEvent(new Event('reelmind:session-expired'));
+    }
+    throw error;
+  }
   return data;
 }
 
+const json = (method, body) => ({ method, body: JSON.stringify(body) });
+
 export const api = {
+  me: () => request('/auth/me'),
+  signUp: (body) => request('/auth/signup', json('POST', body)),
+  signIn: (body) => request('/auth/login', json('POST', body)),
+  signOut: () => request('/auth/logout', { method: 'POST' }),
+  upgrade: () => request('/auth/upgrade', { method: 'POST' }),
+  accounts: () => request('/auth/users'),
+  setRole: (id, role) => request(`/auth/users/${id}`, json('PATCH', { role })),
   meta: () => request('/meta'),
   health: () => request('/health'),
 

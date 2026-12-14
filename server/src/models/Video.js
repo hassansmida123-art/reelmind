@@ -75,8 +75,7 @@ const videoSchema = new mongoose.Schema(
     // which records what actually served each scene.
     imageProvider: { type: String, default: null },
 
-    // Reserved so auth drops in later without a migration.
-    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
 
     // --- generated ---
     title: { type: String, default: '' },

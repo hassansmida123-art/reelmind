@@ -15,20 +15,28 @@ visual styles from photoreal to stick-figure doodle.
 
 ## Quick start
 
-Prerequisites: Node 18+, MongoDB running locally, FFmpeg on PATH.
+Prerequisites: Node 22.12 or newer, MongoDB, and FFmpeg with FFprobe, the
+`gradients` and `drawtext` filters, and the `libx264` encoder.
 
-```bash
-npm run install:all     # root + server + client
-cp .env.example server/.env
-npm run doctor          # check ffmpeg, mongo, fonts, providers
-npm run dev             # API on :5000, UI on :5173
+```powershell
+npm run install:all
+Copy-Item .env.example server/.env
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
+
+On macOS or Linux, use `cp .env.example server/.env` in place of `Copy-Item`.
+Paste the generated value into `JWT_SECRET` in `server/.env`. If FFmpeg and
+FFprobe are outside PATH, set `FFMPEG_PATH` and `FFPROBE_PATH` there as well.
+Run `npm run doctor`, then `npm run dev`. The API listens on port 5000 and
+the Vite client on port 5173.
 
 Open <http://localhost:5173>.
 
-**It works with no API keys at all.** The offline providers produce a real,
-playable MP4 with real narration so the pipeline can be built and tested
-before any account exists. Add keys to upgrade each stage independently.
+For a Windows demo without provider credentials, set `SCRIPT_PROVIDERS=mock`,
+`IMAGE_PROVIDERS=mock`, and `VOICE_PROVIDERS=sapi,mock` in `server/.env`.
+This produces playable MP4s with placeholder images and local narration when
+a suitable Windows voice is installed. The mock voice provider produces silence
+when used as a fallback. See the [CS324 presentation and demo guide](CS324-DEMO.md).
 
 ---
 
@@ -52,6 +60,13 @@ account on first startup. Changing the password there later does not reset it.
 
 If you deploy the demo, serve the client, **/api**, and **/media** on one HTTPS
 origin and set **CLIENT_ORIGIN** to that origin. Production cookies require HTTPS.
+Serve the client's `index.html` for frontend paths such as `/videos/:id` so
+direct links and reloads work. Route `/api` and `/media` before the frontend fallback.
+
+Sign-in issues a seven-day signed JWT in an HttpOnly cookie. MongoDB stores a
+hash of each issued token so logout can revoke it. Protected requests read the
+current role from the user record. Existing accounts can sign in with their
+current credentials. Users with a pre-JWT session need to sign in again.
 
 ## How it works
 
@@ -350,8 +365,11 @@ coursework.
 | `GET` | `/api/meta` | Formats, toolchain, which providers are usable |
 | `POST` | `/api/videos` | Queue a render → `202` + job id |
 | `GET` | `/api/videos` | List |
+| `GET` | `/api/videos?view=summary` | Library list without scene arrays or logs |
 | `GET` | `/api/videos/:id` | Poll one job |
+| `PATCH` | `/api/videos/:id` | Rename a finished video with `{ "title": "New title" }` |
 | `POST` | `/api/videos/:id/retry` | Requeue a failed job |
+| `POST` | `/api/videos/:id/cancel` | Stop a queued or active job and return its credit |
 | `DELETE` | `/api/videos/:id` | Delete job and its media |
 
 Generated media is served from `/media/<bucket>/<file>`.
@@ -364,7 +382,7 @@ Generated media is served from `/media/<bucket>/<file>`.
 server/
   src/
     config/env.js          all configuration, one place
-    models/Video.js        job + result document
+    models/               User, Session and Video schemas
     providers/
       chain.js             the fallback runner
       script/ image/ voice/
@@ -377,6 +395,7 @@ server/
   scripts/sapi-tts.ps1     offline Windows TTS
 client/
   src/
+    main.jsx, App.jsx     React Router, sign-in and admin guards
     api/client.js          every server call
     hooks/usePolling.js    job watching
     components/
@@ -435,7 +454,6 @@ All three cost real debugging time:
 
 ## Roadmap
 
-- [ ] User accounts (the `owner` field on `Video` is already reserved)
 - [ ] Background music track with ducking under narration
 - [ ] Forced alignment for true word-level caption timing (it is estimated today)
 - [ ] Cloudflare R2 storage driver

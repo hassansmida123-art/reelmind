@@ -42,15 +42,15 @@ code { font-family: "Cascadia Code", Consolas, monospace; font-size: .85em; colo
 }
 
 .tabs { display: flex; gap: .3rem; background: var(--surface); padding: .3rem; border-radius: 11px; }
-.tabs button {
+.tabs a {
   background: none; border: 0; color: var(--muted); cursor: pointer;
   padding: .5rem 1rem; border-radius: 8px; font: inherit; font-weight: 600;
+  text-decoration: none;
 }
-.tabs button.is-active { background: var(--surface-2); color: var(--text); }
-.count {
-  background: var(--accent); color: #fff; border-radius: 99px;
-  padding: 0 .4rem; font-size: .72rem; margin-left: .3rem;
-}
+.tabs a.active { background: var(--surface-2); color: var(--text); }
+
+.rename-video { margin-top: .8rem; }
+.rename-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 
 /* ---- layout ---- */
 .columns { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 1.1rem; align-items: start; }

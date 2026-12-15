@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -72,7 +73,26 @@ function collectGeminiKeys() {
   return keys;
 }
 
+/**
+ * The key that signs sign-in tokens. It must come from .env so tokens
+ * survive a restart and are never guessable. Development falls back to a
+ * random key per start (everyone is signed out on restart); production
+ * refuses to start without a real one.
+ */
+function resolveJwtSecret() {
+  const secret = (process.env.JWT_SECRET ?? '').trim();
+  if (secret.length >= 32) return { secret, ephemeral: false };
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Set JWT_SECRET to at least 32 random characters in server/.env');
+  }
+  return { secret: randomBytes(48).toString('hex'), ephemeral: true };
+}
+
+const jwt = resolveJwtSecret();
+
 export const env = {
+  jwtSecret: jwt.secret,
+  jwtSecretIsEphemeral: jwt.ephemeral,
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 5000),
   clientOrigin: process.env.CLIENT_ORIGIN ?? 'http://localhost:5173',

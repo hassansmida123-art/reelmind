@@ -11,8 +11,14 @@ import { useEffect, useRef, useState } from 'react';
 export function usePolling(fn, { intervalMs = 1500, enabled = true, stopWhen } = {}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  // Callers pass fresh closures on every render. Keeping both in refs means
+  // a re-render never restarts the loop: when `stopWhen` was an effect
+  // dependency, every response re-ran the effect and fired the next request
+  // immediately, with no interval and no end.
   const savedFn = useRef(fn);
   savedFn.current = fn;
+  const savedStopWhen = useRef(stopWhen);
+  savedStopWhen.current = stopWhen;
 
   useEffect(() => {
     if (!enabled) return undefined;
@@ -26,10 +32,13 @@ export function usePolling(fn, { intervalMs = 1500, enabled = true, stopWhen } =
         if (cancelled) return;
         setData(result);
         setError(null);
-        if (stopWhen?.(result)) return;
+        if (savedStopWhen.current?.(result)) return;
       } catch (err) {
         if (cancelled) return;
         setError(err.message);
+        // 4xx will not fix itself (not found, not yours, signed out):
+        // asking again every interval only loads the server.
+        if (err.status >= 400 && err.status < 500) return;
       }
       timer = setTimeout(run, intervalMs);
     };
@@ -39,7 +48,7 @@ export function usePolling(fn, { intervalMs = 1500, enabled = true, stopWhen } =
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [enabled, intervalMs, stopWhen]);
+  }, [enabled, intervalMs]);
 
   return { data, error, setData };
 }

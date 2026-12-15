@@ -1,20 +1,21 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { Router } from 'express';
+import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { User, presentUser } from '../models/User.js';
+import { Session } from '../models/Session.js';
+import { makeLogger } from '../utils/logger.js';
+
+const log = makeLogger('auth');
 
 const router = Router();
 const derive = promisify(scrypt);
 const lifetime = 7 * 24 * 60 * 60 * 1000;
 const cookie = 'reelmind_session';
 const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: env.nodeEnv === 'production', path: '/' };
-const Session = mongoose.model('Session', new mongoose.Schema({
-  tokenHash: { type: String, unique: true, required: true },
-  user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  expiresAt: { type: Date, expires: 0, required: true },
-}));
+const jwtOptions = { algorithms: ['HS256'] };
 
 const normalizeEmail = (email) => typeof email === 'string' ? email.trim().toLowerCase() : '';
 const validEmail = (email) => email.length <= 254 && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email);
@@ -28,7 +29,14 @@ async function hashPassword(password) {
 }
 
 export async function initializeAccounts() {
-  await Promise.all([User.init(), Session.init()]);
+  if (env.jwtSecretIsEphemeral) {
+    log.warn('JWT_SECRET is not set in server/.env — using a temporary key; sign-ins end when the server restarts');
+  }
+  // Sessions from before JWTs have no `jti`. Remove them and their old
+  // index, or the unique index on `jti` cannot be built.
+  await Session.deleteMany({ jti: { $exists: false } });
+  await Session.syncIndexes();
+  await User.init();
   const password = process.env.ADMIN_PASSWORD;
   if (!adminEmail && !password) return;
   if (!validEmail(adminEmail) || !validPassword(password)) {
@@ -40,22 +48,36 @@ export async function initializeAccounts() {
   if (account.role !== 'admin') throw new Error('ADMIN_EMAIL already belongs to a regular account. Use a different email.');
 }
 
-const hashToken = (value) => createHash('sha256').update(value).digest('hex');
-
 function requestToken(req) {
   return req.get('cookie')?.split(';').map((entry) => entry.trim())
     .find((entry) => entry.startsWith(`${cookie}=`))?.slice(cookie.length + 1);
 }
 
+/** Verify a token's signature and return its claims, or null. */
+function readToken(token, options = {}) {
+  try {
+    return jwt.verify(token, env.jwtSecret, { ...jwtOptions, ...options });
+  } catch {
+    return null;
+  }
+}
+
 async function clearSession(req) {
   const token = requestToken(req);
-  if (token) await Session.deleteOne({ tokenHash: hashToken(token) });
+  // An expired token should still be able to sign itself out.
+  const claims = token && readToken(token, { ignoreExpiration: true });
+  if (claims?.jti) await Session.deleteOne({ jti: claims.jti });
 }
 
 async function signIn(req, res, user, status) {
   await clearSession(req);
-  const token = randomBytes(32).toString('hex');
-  await Session.create({ tokenHash: hashToken(token), user: user.id, expiresAt: new Date(Date.now() + lifetime) });
+  const jti = randomUUID();
+  await Session.create({ jti, user: user.id, expiresAt: new Date(Date.now() + lifetime) });
+  // The role claim is informational. Every request re-reads the account, so
+  // a role change or a spent credit applies at once, not when the token expires.
+  const token = jwt.sign({ role: user.role }, env.jwtSecret, {
+    algorithm: 'HS256', subject: user.id, jwtid: jti, expiresIn: lifetime / 1000,
+  });
   res.cookie(cookie, token, { ...cookieOptions, maxAge: lifetime });
   res.status(status).json(presentUser(user));
 }
@@ -70,7 +92,9 @@ export async function requireUser(req, res, next) {
   const token = requestToken(req);
   if (!token) return res.status(401).json({ error: 'Sign in to continue.' });
   if (mongoose.connection.readyState !== 1) return requireDatabase(req, res, next);
-  const session = await Session.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } }).populate('user');
+  const claims = readToken(token);
+  if (!claims?.jti) return res.status(401).json({ error: 'Sign in to continue.' });
+  const session = await Session.findOne({ jti: claims.jti, user: claims.sub }).populate('user');
   if (!session?.user) return res.status(401).json({ error: 'Sign in to continue.' });
   req.user = session.user;
   next();
@@ -140,11 +164,6 @@ router.post('/logout', requireDatabase, async (req, res) => {
 });
 
 router.get('/me', requireUser, (req, res) => res.json(presentUser(req.user)));
-
-router.post('/upgrade', requireUser, async (req, res) => {
-  const user = await User.findOneAndUpdate({ _id: req.user.id, role: 'standard' }, { role: 'premium' }, { new: true });
-  res.json(presentUser(user ?? req.user));
-});
 
 router.get('/users', requireUser, requireAdmin, async (_req, res) => {
   const users = await User.find().sort({ email: 1 });

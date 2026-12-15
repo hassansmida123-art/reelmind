@@ -39,7 +39,6 @@ export const api = {
   signUp: (body) => request('/auth/signup', json('POST', body)),
   signIn: (body) => request('/auth/login', json('POST', body)),
   signOut: () => request('/auth/logout', { method: 'POST' }),
-  upgrade: () => request('/auth/upgrade', { method: 'POST' }),
   accounts: () => request('/auth/users'),
   setRole: (id, role) => request(`/auth/users/${id}`, json('PATCH', { role })),
   meta: () => request('/meta'),

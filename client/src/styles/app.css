@@ -42,11 +42,11 @@ code { font-family: "Cascadia Code", Consolas, monospace; font-size: .85em; colo
 }
 
 .tabs { display: flex; gap: .3rem; background: var(--surface); padding: .3rem; border-radius: 11px; }
-.tabs button {
-  background: none; border: 0; color: var(--muted); cursor: pointer;
+.tabs a {
+  background: none; border: 0; color: var(--muted); cursor: pointer; text-decoration: none;
   padding: .5rem 1rem; border-radius: 8px; font: inherit; font-weight: 600;
 }
-.tabs button.is-active { background: var(--surface-2); color: var(--text); }
+.tabs a.is-active { background: var(--surface-2); color: var(--text); }
 .count {
   background: var(--accent); color: #fff; border-radius: 99px;
   padding: 0 .4rem; font-size: .72rem; margin-left: .3rem;

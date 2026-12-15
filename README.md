@@ -37,8 +37,9 @@ before any account exists. Add keys to upgrade each stage independently.
 Open the app and choose **Create an account**. Use an email address and a password
 of 12–128 characters. Signup validates email format without sending a verification email.
 
-- Standard accounts start with 3 video credits. **Try Premium** raises the total
-  to 20 for the free demo, with previous usage carried over.
+- Standard accounts start with 3 video credits. An admin can raise an account to
+  Premium (20 credits) from **Accounts**; previous usage is carried over. Users
+  cannot upgrade themselves.
 - Each newly queued video uses one credit. Retrying a failed video reuses its
   credit. Credits do not reset, and deleting a video does not restore a credit.
 - Admins have unlimited credits, can view the shared video library, and can change
@@ -49,6 +50,31 @@ To create the first admin, set **ADMIN_EMAIL** and **ADMIN_PASSWORD** in
 **server/.env** to an unused email and a password of at least 12 characters. Restart
 the server and use the regular sign-in form. The environment values create the
 account on first startup. Changing the password there later does not reset it.
+
+### How sign-in works
+
+Signing in sets an httpOnly, SameSite=Strict cookie holding a **JWT** (HS256,
+7 days) signed with **JWT_SECRET** from **server/.env**. Page scripts cannot read
+the cookie, so a script injected into the page cannot steal the token.
+
+A bare JWT cannot be revoked, so each token carries an id (`jti`) that must
+also exist in the `sessions` collection. Signing out deletes that row, which
+ends the session on the server and not only in the browser. The role inside
+the token is informational: every request re-reads the account, so a role
+change by an admin applies immediately.
+
+### Pages
+
+| URL | Who | What |
+|---|---|---|
+| `/login` | signed out | Sign in or create an account; signed-in users are sent on |
+| `/create` | signed in | The prompt form |
+| `/videos/:id` | owner or admin | One video: progress, player, scenes |
+| `/library` | signed in | Your videos |
+| `/admin/accounts` | admin | Change account roles; others are redirected |
+
+Signed-out visitors are redirected to `/login` and returned to the page they
+asked for after signing in.
 
 If you deploy the demo, serve the client, **/api**, and **/media** on one HTTPS
 origin and set **CLIENT_ORIGIN** to that origin. Production cookies require HTTPS.

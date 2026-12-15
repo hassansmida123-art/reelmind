@@ -118,8 +118,14 @@ export async function probeSize(file) {
   return { width: w, height: h };
 }
 
-/** Verify the toolchain once at boot so failures are not mysterious later. */
-export async function checkToolchain() {
+// Metadata requests share one probe. The binary paths are fixed at startup.
+let tools;
+export function checkToolchain() {
+  tools ??= probeToolchain();
+  return tools;
+}
+
+async function probeToolchain() {
   const out = {};
   for (const [name, bin] of [
     ['ffmpeg', env.render.ffmpeg],
@@ -143,5 +149,6 @@ export const FONT_CANDIDATES = [
   'C:/Windows/Fonts/arial.ttf',
   'C:/Windows/Fonts/segoeui.ttf',
   '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+  '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
   '/System/Library/Fonts/Helvetica.ttc',
 ];

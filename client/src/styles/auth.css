@@ -1,0 +1,44 @@
+/* Sign-in: a full-height split. Poster on the left, form on the right. */
+.auth { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 54fr) minmax(0, 46fr); }
+
+.auth-poster { position: relative; overflow: hidden; background: var(--bg-sunken); isolation: isolate; }
+.auth-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 42%; z-index: -2; }
+/* The only gradient on the page: it keeps the title readable over the dunes. */
+.auth-poster::after {
+  content: ''; position: absolute; inset: 45% 0 0 0; z-index: -1;
+  background: linear-gradient(to bottom, rgba(11, 10, 9, 0), rgba(11, 10, 9, 0.82));
+}
+
+.viewfinder { position: absolute; inset: 22px; pointer-events: none; }
+.poster-frame-label {
+  position: absolute; top: 34px; left: 40px;
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: rgba(241, 235, 225, 0.9); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  display: flex; align-items: center; gap: 8px;
+}
+.poster-frame-label::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+.poster-title { position: absolute; left: 40px; right: 40px; bottom: 40px; display: grid; gap: 8px; }
+.poster-title .mono-label { color: rgba(241, 235, 225, 0.82); }
+.poster-title strong {
+  font-size: clamp(2rem, 4.4vw, 3.6rem); font-weight: 800; letter-spacing: -0.035em; line-height: 0.98;
+  color: var(--text); text-wrap: balance;
+}
+
+.auth-side { display: grid; place-items: center; padding: 40px var(--gutter); }
+.auth-card { width: min(380px, 100%); display: grid; gap: 22px; }
+.auth-card header { display: grid; gap: 8px; margin-top: 10px; }
+.auth-card h1 { font-size: 28px; letter-spacing: -0.03em; }
+.auth-card header p { color: var(--muted); }
+.auth-form { display: grid; gap: 14px; }
+.auth-form .btn-lg { margin-top: 4px; }
+.auth-switch { color: var(--muted); font-size: 14px; padding-top: 18px; border-top: 1px solid var(--line); }
+
+@media (max-width: 860px) {
+  .auth { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(210px, 34dvh) auto; }
+  .auth-side { place-items: start center; padding-top: 28px; padding-bottom: 40px; }
+  .viewfinder { inset: 14px; }
+  .poster-frame-label { top: 27px; left: 34px; }
+  .poster-title { left: 28px; right: 28px; bottom: 26px; }
+  .poster-title strong { font-size: 2rem; }
+}

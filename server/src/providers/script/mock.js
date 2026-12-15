@@ -1,3 +1,4 @@
+import { isStoryboard, storyboard } from '../storyboard.js';
 import { sceneCountFor, validateScript } from './prompt.js';
 
 /**
@@ -15,6 +16,13 @@ const BEATS = [
   (t) => `That single mechanism quietly shapes far more than anyone first expected.`,
   (t) => `So the next time ${t} comes up, you will know what is really going on.`,
   (t) => `And that is the part of ${t} worth remembering.`,
+];
+
+const FRENCH_BEATS = [
+  topic => `Prenons un instant pour explorer ce sujet : ${topic}.`,
+  () => 'Regardez la scène de plus près. Quel détail attire votre attention ?',
+  () => 'Changeons de point de vue pour voir ce que la première image laissait de côté.',
+  () => 'Revenons au début. Voyez-vous maintenant la scène autrement ?',
 ];
 
 /**
@@ -36,12 +44,19 @@ const LOOKS = [
   'the subject small against a large background',
 ];
 
-export async function mockScript({ prompt, targetSeconds }) {
+export async function mockScript({ prompt, targetSeconds, style, language }) {
+  if (isStoryboard({ prompt, targetSeconds, style })) {
+    return validateScript({
+      title: 'The Last Orbit',
+      scenes: storyboard.map(shot => ({ imagePrompt: shot.imagePrompt, narration: shot[language] || shot.en })),
+    });
+  }
   const topic = prompt.trim().replace(/[.?!]+$/, '').toLowerCase().slice(0, 60) || 'this subject';
   const count = sceneCountFor(targetSeconds);
 
+  const beats = language === 'fr' ? FRENCH_BEATS : BEATS;
   const scenes = Array.from({ length: count }, (_, i) => ({
-    narration: BEATS[i % BEATS.length](topic),
+    narration: beats[i % beats.length](topic),
     // No style or "no text" wording here — applyStyle() owns both.
     imagePrompt: `${topic}, ${LOOKS[i % LOOKS.length]}`,
     onScreenText: i === 0 ? 'Wait for it' : `Part ${i + 1}`,

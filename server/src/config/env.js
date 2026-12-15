@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import dotenv from 'dotenv';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
@@ -6,7 +7,15 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SERVER_ROOT = path.resolve(here, '..', '..');
 
-dotenv.config({ path: path.join(SERVER_ROOT, '.env'), quiet: true });
+// Disposable sessions only need the local binary paths from .env.
+const isolated = process.env.NODE_ENV === 'test';
+const local = {};
+dotenv.config({ path: path.join(SERVER_ROOT, '.env'), quiet: true, processEnv: isolated ? local : process.env });
+if (isolated) {
+  for (const name of ['FFMPEG_PATH', 'FFPROBE_PATH']) {
+    if (local[name]) process.env[name] ??= local[name];
+  }
+}
 
 /** Split "a,b,c" into ["a","b","c"], dropping blanks. */
 const list = (raw, fallback) =>
@@ -88,9 +97,30 @@ function resolveJwtSecret() {
   return { secret: randomBytes(48).toString('hex'), ephemeral: true };
 }
 
+// Prefer the full Homebrew build on macOS when no path was supplied.
+function binary(name) {
+  const explicit = process.env[name.toUpperCase() + '_PATH'];
+  if (explicit) return explicit;
+  if (process.platform === 'darwin') {
+    for (const root of ['/opt/homebrew', '/usr/local']) {
+      const candidate = `${root}/opt/ffmpeg-full/bin/${name}`;
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return name;
+}
+
+// Older .env files use the Windows provider as the only system voice.
+// On a Mac substitute its local equivalent, preserving explicit mock-only runs.
+const voices = list(process.env.VOICE_PROVIDERS, 'elevenlabs,macos,sapi,mock');
+if (process.platform === 'darwin' && voices.includes('sapi') && !voices.includes('macos')) {
+  voices[voices.indexOf('sapi')] = 'macos';
+}
+
 const jwt = resolveJwtSecret();
 
 export const env = {
+  classroom: process.env.NODE_ENV === 'test' && process.env.CLASSROOM_DEMO === '1',
   jwtSecret: jwt.secret,
   jwtSecretIsEphemeral: jwt.ephemeral,
   nodeEnv: process.env.NODE_ENV ?? 'development',
@@ -99,6 +129,13 @@ export const env = {
   publicBaseUrl: process.env.PUBLIC_BASE_URL ?? `http://localhost:${process.env.PORT ?? 5000}`,
 
   mongoUri: process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/reelmind',
+
+  // The API can run without rendering anything: `npm run worker` is the
+  // other half. The test suite also uses this to keep jobs queued.
+  workerEnabled: bool(process.env.WORKER_ENABLED, true),
+
+  // Sign-up and sign-in attempts allowed per client per minute.
+  authAttemptsPerMinute: Math.max(1, Number(process.env.AUTH_ATTEMPTS_PER_MINUTE) || 10),
 
   // Ordered provider chains. "mock" is the offline safety net.
   chains: {
@@ -112,7 +149,7 @@ export const env = {
     // huggingface first: Cloudflare's free allocation is only ~5 images a
     // day on lucid-origin, so it runs dry during a single debugging session.
     image: list(process.env.IMAGE_PROVIDERS, 'aihorde,huggingface,cloudflare,pollinations,mock'),
-    voice: list(process.env.VOICE_PROVIDERS, 'elevenlabs,mock'),
+    voice: voices,
   },
 
   gemini: {
@@ -212,8 +249,8 @@ export const env = {
   },
 
   render: {
-    ffmpeg: process.env.FFMPEG_PATH || 'ffmpeg',
-    ffprobe: process.env.FFPROBE_PATH || 'ffprobe',
+    ffmpeg: binary('ffmpeg'),
+    ffprobe: binary('ffprobe'),
     fps: Number(process.env.RENDER_FPS ?? 30),
     kenBurns: bool(process.env.KEN_BURNS, true),
   },
@@ -239,5 +276,7 @@ export const providerConfigured = {
   aihorde: () => Boolean(env.aihorde.apiKey),
   pollinations: () => true, // keyless public endpoint
   elevenlabs: () => Boolean(env.elevenlabs.apiKey),
+  macos: () => process.platform === 'darwin',
+  sapi: () => process.platform === 'win32',
   mock: () => true,
 };

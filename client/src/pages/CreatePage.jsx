@@ -1,19 +1,23 @@
 import { useState } from 'react';
-import { Outlet, useNavigate, useOutletContext } from 'react-router-dom';
+import { Outlet, useMatch, useNavigate, useOutletContext } from 'react-router-dom';
 import { api } from '../api/client.js';
 import PromptForm from '../components/PromptForm.jsx';
-import ProviderStatus from '../components/ProviderStatus.jsx';
+import { DEFAULT_DRAFT, FALLBACK_FORMATS, FALLBACK_STYLES } from '../components/formOptions.js';
 
 /**
- * Layout for /create and /videos/:id: the form on the left, and whichever
- * of the two routes matched on the right. Being a layout route, it stays
- * mounted when a submit moves from /create to /videos/:id, so the prompt
- * the user typed is still there.
+ * Layout for /create and /videos/:id: the prompt editor on the left, and
+ * whichever of the two routes matched on the right (the live preview, or
+ * a video's progress and player). Being a layout route, it stays mounted
+ * when a submit moves from /create to /videos/:id, so the form keeps
+ * what was typed.
  */
 export default function CreatePage() {
   const studio = useOutletContext();
-  const { meta, rendering, onAccountChange, refreshAccount, refreshLibrary, setCurrentId } = studio;
+  const { meta, rendering, onAccountChange, refreshAccount, refreshLibrary } = studio;
   const navigate = useNavigate();
+  const watching = Boolean(useMatch('/videos/:id'));
+
+  const [draft, setDraft] = useState(DEFAULT_DRAFT);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
 
@@ -23,7 +27,6 @@ export default function CreatePage() {
     try {
       const created = await api.createVideo(body);
       onAccountChange(created.account);
-      setCurrentId(created.id);
       refreshLibrary();
       navigate(`/videos/${created.id}`);
     } catch (err) {
@@ -36,35 +39,25 @@ export default function CreatePage() {
   };
 
   return (
-    <div className="columns">
-      <div className="col">
+    <div className={`workspace ${watching ? 'is-watching' : ''}`}>
+      <div className="workspace-main">
         <PromptForm
-          formats={meta?.formats}
-          styles={meta?.styles}
-          imageAvailability={meta?.imageAvailability}
+          draft={draft}
+          onChange={setDraft}
+          formats={meta?.formats?.length ? meta.formats : FALLBACK_FORMATS}
+          styles={meta?.styles?.length ? meta.styles : FALLBACK_STYLES}
+          meta={meta}
           onSubmit={handleSubmit}
           busy={submitting || rendering}
+          submitting={submitting}
+          error={submitError}
         />
-        {submitError && <p className="error-box" role="alert">{submitError}</p>}
-        <ProviderStatus meta={meta} />
       </div>
 
-      <div className="col">
-        {/* Pass the studio state on to the nested route. */}
-        <Outlet context={studio} />
+      <div className="workspace-side">
+        {/* Pass the studio state, plus the draft, on to the nested route. */}
+        <Outlet context={{ ...studio, draft }} />
       </div>
-    </div>
-  );
-}
-
-export function CreatePlaceholder() {
-  return (
-    <div className="card placeholder-card">
-      <p>Your render will appear here.</p>
-      <p className="hint">
-        The pipeline writes a script, generates one image per scene, records narration,
-        then stitches everything with FFmpeg. Expect one to four minutes.
-      </p>
     </div>
   );
 }

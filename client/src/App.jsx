@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { RotateCcw, TriangleAlert } from 'lucide-react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { api } from './api/client.js';
+import { SESSION_EXPIRED, api } from './api/client.js';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import SignIn from './components/SignIn.jsx';
 import Accounts from './components/Accounts.jsx';
 import StudioLayout from './pages/StudioLayout.jsx';
-import CreatePage, { CreatePlaceholder } from './pages/CreatePage.jsx';
+import CreatePage from './pages/CreatePage.jsx';
+import StylePreview from './components/StylePreview.jsx';
 import VideoPage from './pages/VideoPage.jsx';
 import LibraryPage from './pages/LibraryPage.jsx';
 
@@ -24,45 +26,79 @@ import LibraryPage from './pages/LibraryPage.jsx';
 export default function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [connectionError, setConnectionError] = useState('');
+  const [bootError, setBootError] = useState('');
+  const [notice, setNotice] = useState('');
+  const signedIn = useRef(false);
+  signedIn.current = Boolean(user);
+
+  // Ask the server who is signed in. Only the latest attempt may answer,
+  // so a slow first try cannot overwrite a retry.
+  const attempt = useRef(0);
+  const boot = useCallback(() => {
+    const mine = ++attempt.current;
+    setLoading(true);
+    setBootError('');
+    api.me({ boot: true }).then((account) => {
+      if (mine === attempt.current) setUser(account);
+    }).catch((err) => {
+      // 401 is the ordinary "nobody is signed in". Anything else means we
+      // could not find out, which is not the same as being signed out.
+      if (mine === attempt.current && err.status !== 401) setBootError(err.message);
+    }).finally(() => {
+      if (mine === attempt.current) setLoading(false);
+    });
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    const expire = () => setUser(null);
-    window.addEventListener('reelmind:session-expired', expire);
-    api.me().then((account) => {
-      if (active) setUser(account);
-    }).catch((err) => {
-      if (active && err.status !== 401) setConnectionError(err.message);
-    }).finally(() => {
-      if (active) setLoading(false);
-    });
-    return () => {
-      active = false;
-      window.removeEventListener('reelmind:session-expired', expire);
+    boot();
+    // Any request refused with 401 while signed in: the session ended on
+    // the server (expired, or signed out elsewhere). Go back to sign-in
+    // and say why, instead of leaving a page full of failed requests.
+    const expire = () => {
+      if (!signedIn.current) return;
+      setNotice('Your session has ended. Sign in again to continue.');
+      setUser(null);
     };
-  }, []);
+    window.addEventListener(SESSION_EXPIRED, expire);
+    return () => {
+      attempt.current += 1;
+      window.removeEventListener(SESSION_EXPIRED, expire);
+    };
+  }, [boot]);
 
   // Wait for /auth/me before routing, or a signed-in user reloading
   // /library would be bounced to /login and back.
-  if (loading) return <main className="app" role="status">Loading ReelMind…</main>;
+  if (loading) return <main className="boot" role="status">Loading ReelMind…</main>;
+
+  if (bootError) {
+    return (
+      <main className="boot">
+        <div className="state" role="alert">
+          <TriangleAlert size={26} aria-hidden="true" />
+          <h1>ReelMind could not start</h1>
+          <p>{bootError}</p>
+          <button className="btn btn-primary" onClick={boot}><RotateCcw size={14} aria-hidden="true" /> Try again</button>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <Routes>
       <Route path="/login" element={(
-        <LoginRoute user={user} connectionError={connectionError} onSignIn={(account) => {
-          setConnectionError('');
+        <LoginRoute user={user} notice={notice} onSignIn={(account) => {
+          setNotice('');
           setUser(account);
         }} />
       )} />
 
       <Route element={(
         <ProtectedRoute user={user}>
-          <StudioLayout key={user?.id} user={user} onAccountChange={setUser} />
+          <StudioLayout key={user?.id} user={user} onAccountChange={setUser} onSignedOut={() => { setNotice(''); setUser(null); }} />
         </ProtectedRoute>
       )}>
         <Route element={<CreatePage />}>
-          <Route path="/create" element={<CreatePlaceholder />} />
+          <Route path="/create" element={<StylePreview />} />
           <Route path="/videos/:id" element={<VideoPage />} />
         </Route>
         <Route path="/library" element={<LibraryPage />} />
@@ -77,8 +113,8 @@ export default function App() {
 }
 
 /** Signed-in users have no business on /login: send them where they were going. */
-function LoginRoute({ user, connectionError, onSignIn }) {
+function LoginRoute({ user, notice, onSignIn }) {
   const location = useLocation();
   if (user) return <Navigate to={location.state?.from ?? '/create'} replace />;
-  return <SignIn connectionError={connectionError} onSignIn={onSignIn} />;
+  return <SignIn notice={notice} onSignIn={onSignIn} />;
 }

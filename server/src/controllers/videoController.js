@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { Video, STATUS } from '../models/Video.js';
+import { Video, STATUS, TERMINAL_STATUSES } from '../models/Video.js';
 import { User, presentUser, videoLimits } from '../models/User.js';
 import { FORMATS } from '../pipeline/formats.js';
 import { STYLES, DEFAULT_STYLE } from '../pipeline/styles.js';
@@ -56,6 +56,8 @@ const present = (v) => ({
 
 const VOICE_GENDERS = ['female', 'male'];
 
+const RUNNING = [STATUS.SCRIPTING, STATUS.IMAGING, STATUS.VOICING, STATUS.ASSEMBLING];
+
 const badId = (id) => !mongoose.Types.ObjectId.isValid(id);
 
 const ownership = (user) => user.role === 'admin' ? {} : { owner: user.id };
@@ -68,14 +70,14 @@ export async function createVideo(req, res) {
   if (typeof prompt !== 'string' || prompt.trim().length < 3) {
     return res.status(400).json({ error: 'prompt must be at least 3 characters' });
   }
-  if (format && !FORMATS[format]) {
+  if (format != null && (typeof format !== 'string' || !Object.hasOwn(FORMATS, format))) {
     return res.status(400).json({ error: `format must be one of: ${Object.keys(FORMATS).join(', ')}` });
   }
-  if (style && !STYLES[style]) {
+  if (style != null && (typeof style !== 'string' || !Object.hasOwn(STYLES, style))) {
     return res.status(400).json({ error: `style must be one of: ${Object.keys(STYLES).join(', ')}` });
   }
 
-  const seconds = Number(targetSeconds ?? 45);
+  const seconds = targetSeconds ?? 45;
   if (!Number.isFinite(seconds) || seconds < 10 || seconds > 180) {
     return res.status(400).json({ error: 'targetSeconds must be between 10 and 180' });
   }
@@ -88,10 +90,14 @@ export async function createVideo(req, res) {
     return res.status(400).json({ error: 'Use a prompt of up to 2,000 characters and a valid language.' });
   }
 
-  // A chosen provider is checked HERE, before the job is queued. Finding out
-  // after the script step that the provider is out of quota wastes the script
-  // call and a minute of the user's time for an answer we already had.
-  const wantsAuto = !imageProvider || imageProvider === AUTO_PROVIDER;
+  if (language != null && !['en', 'fr'].includes(language)) {
+    return res.status(400).json({ error: 'Choose English or French.' });
+  }
+  if (subtitles != null && typeof subtitles !== 'boolean') {
+    return res.status(400).json({ error: 'Captions must be on or off.' });
+  }
+  // Check a pinned provider before reserving a credit.
+  const wantsAuto = imageProvider == null || imageProvider === AUTO_PROVIDER;
   let chosenProvider = null;
 
   if (!wantsAuto) {
@@ -101,7 +107,8 @@ export async function createVideo(req, res) {
       });
     }
     const state = imageProviderAvailability().find((p) => p.name === imageProvider);
-    if (state && !state.available) {
+    if (!state) return res.status(400).json({ error: 'This provider is not available in this session.' });
+    if (!state.available) {
       return res.status(409).json({
         error: `${imageProvider} is unavailable — ${state.reason}`,
         provider: imageProvider,
@@ -146,9 +153,22 @@ export async function createVideo(req, res) {
 }
 
 export async function listVideos(req, res) {
-  const limit = Math.min(Number(req.query.limit ?? 30), 100);
-  const videos = await Video.find(ownership(req.user)).sort({ createdAt: -1 }).limit(limit);
-  return res.json({ count: videos.length, videos: videos.map(present) });
+  // Anything that is not a whole number from 1 to 100 falls back to the
+  // default; NaN or a negative reached Mongo before and came back as a 500.
+  const asked = Number(req.query.limit);
+  const limit = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, 100) : 30;
+  // The grid never displays full scripts or logs. Project them out in Mongo
+  // so polling a library does not retransmit every scene on every refresh.
+  const videos = await Video.find(ownership(req.user))
+    .select('prompt title status format style progress thumbnailPath createdAt durationSec')
+    .select('scenes.imagePath')
+    .sort({ createdAt: -1 }).limit(limit).lean();
+  return res.json({
+    count: videos.length,
+    videos: videos.map(({ _id, thumbnailPath, scenes, ...summary }) => ({
+      id: _id, thumbnailUrl: publicUrl(thumbnailPath ?? scenes?.[0]?.imagePath), ...summary,
+    })),
+  });
 }
 
 export async function getVideo(req, res) {
@@ -158,15 +178,62 @@ export async function getVideo(req, res) {
   return res.json(present(video));
 }
 
+const TITLE_MAX = 120;
+
+/**
+ * Rename a video. The title is the one field a user may edit; everything
+ * else on the document is the request as rendered or the job's own state.
+ *
+ * Only finished videos can be renamed: the script step writes the title
+ * mid-render and would silently overwrite an earlier edit.
+ */
+export async function updateVideo(req, res) {
+  if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
+
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return res.status(400).json({ error: 'Send a JSON object with a title.' });
+  }
+  const unknown = Object.keys(body).filter((key) => key !== 'title');
+  if (unknown.length > 0) {
+    return res.status(400).json({ error: `Only the title can be edited (got: ${unknown.join(', ')})` });
+  }
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  if (title.length < 1 || title.length > TITLE_MAX) {
+    return res.status(400).json({ error: `title must be 1 to ${TITLE_MAX} characters` });
+  }
+
+  const mine = { _id: req.params.id, ...ownership(req.user) };
+  const video = await Video.findOneAndUpdate(
+    { ...mine, status: { $in: TERMINAL_STATUSES } },
+    { $set: { title } },
+    { new: true },
+  );
+  if (video) return res.json(present(video));
+
+  const exists = await Video.exists(mine);
+  if (!exists) return res.status(404).json({ error: 'not found' });
+  return res.status(409).json({ error: 'This video is still being generated. Rename it once it has finished.' });
+}
+
 export async function deleteVideo(req, res) {
   if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
-  const video = await Video.findOne({ _id: req.params.id, ...ownership(req.user) });
-  if (!video) return res.status(404).json({ error: 'not found' });
+  const mine = { _id: req.params.id, ...ownership(req.user) };
+
+  // Not while the worker is rendering it: the files would be deleted
+  // under the worker, which then fails on its next save and leaves
+  // whatever it writes afterwards orphaned on disk. The status check and
+  // the delete are one operation, so the worker cannot claim it in between.
+  const video = await Video.findOneAndDelete({ ...mine, status: { $nin: RUNNING } });
+  if (!video) {
+    const exists = await Video.exists(mine);
+    if (!exists) return res.status(404).json({ error: 'not found' });
+    return res.status(409).json({ error: 'This video is being generated. Stop it before deleting it.' });
+  }
 
   for (const key of [video.videoPath, video.thumbnailPath, ...video.scenes.flatMap((s) => [s.imagePath, s.audioPath])]) {
     if (key) await remove(key);
   }
-  await video.deleteOne();
 
   log.info(`deleted ${req.params.id}`);
   return res.status(204).end();
@@ -174,21 +241,26 @@ export async function deleteVideo(req, res) {
 
 export async function retryVideo(req, res) {
   if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });
-  const video = await Video.findOne({ _id: req.params.id, ...ownership(req.user) });
-  if (!video) return res.status(404).json({ error: 'not found' });
-  if (video.status !== STATUS.FAILED) return res.status(409).json({ error: 'Only failed renders can be retried.' });
-
-  video.status = STATUS.QUEUED;
-  video.progress = 0;
-  video.error = null;
-  video.attempts = 0;
-  video.pushLog('info', 'queued', 'retry requested');
-  await video.save();
+  const mine = { _id: req.params.id, ...ownership(req.user) };
+  // Two tabs can retry at once. Only one may move the failed job to queued.
+  const video = await Video.findOneAndUpdate(
+    { ...mine, status: STATUS.FAILED },
+    {
+      $set: {
+        status: STATUS.QUEUED, progress: 0, error: null, attempts: 0,
+        cancelRequested: false, startedAt: null, finishedAt: null,
+      },
+      $push: { log: { $each: [{ at: new Date(), level: 'info', step: 'queued', message: 'retry requested' }], $slice: -200 } },
+    },
+    { new: true },
+  );
+  if (!video) {
+    if (!await Video.exists(mine)) return res.status(404).json({ error: 'not found' });
+    return res.status(409).json({ error: 'Only failed renders can be retried.' });
+  }
 
   return res.status(202).json(present(video));
 }
-
-const RUNNING = [STATUS.SCRIPTING, STATUS.IMAGING, STATUS.VOICING, STATUS.ASSEMBLING];
 
 export async function cancelVideo(req, res) {
   if (badId(req.params.id)) return res.status(400).json({ error: 'malformed id' });

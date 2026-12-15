@@ -15,6 +15,7 @@ export async function stepScript(video, log) {
       targetSeconds: video.targetSeconds,
       format: video.format,
       language: video.language,
+      style: video.style,
       styleHint: getStyle(video.style).scriptHint,
     },
     ({ name, ok, reason }) => {

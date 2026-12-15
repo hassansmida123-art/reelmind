@@ -18,6 +18,9 @@ export const STATUS = {
   CANCELLED: 'cancelled',
 };
 
+/** A job in one of these is finished and will not change on its own. */
+export const TERMINAL_STATUSES = [STATUS.DONE, STATUS.FAILED, STATUS.CANCELLED];
+
 /** Ordered for progress-bar math on the client. */
 export const STATUS_ORDER = [
   STATUS.QUEUED,
@@ -78,7 +81,7 @@ const videoSchema = new mongoose.Schema(
     // which records what actually served each scene.
     imageProvider: { type: String, default: null },
 
-    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 
     // --- generated ---
     title: { type: String, default: '' },
@@ -106,6 +109,8 @@ const videoSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+videoSchema.index({ owner: 1, createdAt: -1 });
+videoSchema.index({ createdAt: -1 });
 videoSchema.index({ status: 1, createdAt: 1 });
 
 videoSchema.methods.pushLog = function pushLog(level, step, message) {
@@ -115,7 +120,7 @@ videoSchema.methods.pushLog = function pushLog(level, step, message) {
 };
 
 videoSchema.virtual('isTerminal').get(function isTerminal() {
-  return this.status === STATUS.DONE || this.status === STATUS.FAILED;
+  return TERMINAL_STATUSES.includes(this.status);
 });
 
 videoSchema.set('toJSON', { virtuals: true });

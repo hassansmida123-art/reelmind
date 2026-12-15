@@ -1,0 +1,67 @@
+/* One video: progress, player, scenes. */
+.video-page { display: grid; gap: 16px; min-width: 0; scroll-margin-top: calc(var(--topbar-h) + 16px); }
+.video-page:focus { outline: none; }
+.job-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.job-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.job-body { display: grid; gap: 14px; }
+
+.bar { height: 6px; border-radius: 99px; background: var(--bg-sunken); border: 1px solid var(--line); overflow: hidden; }
+.bar-fill { height: 100%; background: var(--accent); border-radius: 99px; transition: width 500ms var(--ease); }
+.bar-fill.is-failed { background: var(--danger); }
+.bar-fill.is-stopped { background: var(--muted); }
+
+.steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.step { display: grid; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+.step-dot {
+  width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--line-strong);
+  display: grid; place-items: center; color: var(--accent-ink);
+}
+.step-done { color: var(--text-soft); }
+.step-done .step-dot { background: var(--accent); border-color: var(--accent); }
+.step-active { color: var(--text); }
+.step-active .step-dot { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); animation: pulse 1.4s ease-in-out infinite; }
+.step-failed { color: var(--danger); }
+.step-failed .step-dot { border-color: var(--danger); background: var(--danger-wash); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(240, 105, 42, 0.04); } }
+
+.log summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--muted); border-radius: var(--r-sm); width: fit-content; }
+.log summary:hover { color: var(--text); }
+.log pre {
+  margin: 10px 0 0; padding: 12px; max-height: 240px; overflow: auto;
+  background: var(--bg-sunken); border: 1px solid var(--line); border-radius: var(--r);
+  font-size: 11.5px; line-height: 1.55; color: var(--text-soft); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+.player { overflow: hidden; }
+.player-stage { display: grid; place-items: center; padding: 20px 16px; background: var(--bg-sunken); border-bottom: 1px solid var(--line); }
+.player-frame { background: #000; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-strong); }
+.player-frame.frame-9-16 { aspect-ratio: 9 / 16; width: min(100%, calc(min(62dvh, 600px) * 9 / 16)); }
+.player-frame.frame-16-9 { aspect-ratio: 16 / 9; width: 100%; }
+.player-frame video { width: 100%; height: 100%; object-fit: contain; }
+.player-meta { display: grid; gap: 14px; padding: 16px; justify-items: start; }
+.player-meta h3 { font-size: 17px; }
+.meta-grid { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.meta-grid dt { font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.meta-grid dd { font-weight: 700; font-size: 14px; }
+.providers-line { font-size: 12.5px; color: var(--muted); }
+
+.scene-list ol { display: grid; }
+.scene { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 14px; padding: 14px 16px; }
+.scene + .scene { border-top: 1px solid var(--line); }
+.scene-thumb {
+  aspect-ratio: 3 / 4; border-radius: var(--r-sm); overflow: hidden;
+  background: var(--bg-sunken); border: 1px solid var(--line); display: grid; place-items: center;
+}
+.scene-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.scene-body { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.scene-meta { display: flex; justify-content: space-between; gap: 10px; }
+.narration { font-size: 14px; }
+.image-prompt { font-size: 12.5px; color: var(--muted); }
+.scene audio { width: 100%; height: 32px; margin-top: 4px; }
+
+@media (max-width: 520px) {
+  .steps { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .step { grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 9px; }
+  .job .panel-head { flex-wrap: wrap; }
+  .scene { grid-template-columns: 60px minmax(0, 1fr); }
+}

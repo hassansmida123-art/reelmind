@@ -5,51 +5,106 @@
 
 const BASE = '/api';
 
-async function request(path, options = {}) {
-  const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
+/** Fired when a signed-in request is refused: the session ended on the server. */
+export const SESSION_EXPIRED = 'reelmind:session-expired';
 
-  if (res.status === 204) return null;
+function fail(message, extra) {
+  return Object.assign(new Error(message), extra);
+}
 
-  const text = await res.text();
-  let data;
+/**
+ * One request, with every way it can go wrong turned into an Error that
+ * has a message fit to show a person, plus:
+ *   status     the HTTP status, or 0 when no response arrived
+ *   network    true when the server could not be reached at all
+ *   malformed  true when the reply was not what this page can read
+ *
+ * `expect` checks the shape of a successful reply. A 200 carrying the
+ * wrong thing (a proxy's HTML error page, a truncated body) is caught
+ * here, with a clear message, instead of crashing a component later.
+ *
+ * Boot and credential requests handle a 401 directly.
+ */
+async function request(path, { expect, quiet401 = false, ...options } = {}) {
+  let res;
   try {
-    data = text ? JSON.parse(text) : null;
+    res = await fetch(`${BASE}${path}`, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    });
   } catch {
-    throw new Error(`server returned non-JSON: ${text.slice(0, 120)}`);
+    throw fail('Cannot reach the server. Check your connection and try again.', { status: 0, network: true });
+  }
+
+  if (res.status === 204 && !expect) return null;
+
+  let text = '';
+  try {
+    text = await res.text();
+  } catch {
+    throw fail('The connection dropped while the server was replying. Try again.', { status: 0, network: true });
+  }
+
+  let data = null;
+  let parsed = true;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      parsed = false;
+    }
   }
 
   if (!res.ok) {
-    const error = new Error(data?.error ?? `HTTP ${res.status}`);
-    error.status = res.status;
-    if (res.status === 401 && !['/auth/login', '/auth/signup', '/auth/me'].includes(path)) {
-      window.dispatchEvent(new Event('reelmind:session-expired'));
-    }
-    throw error;
+    if (res.status === 401 && !quiet401) window.dispatchEvent(new Event(SESSION_EXPIRED));
+    // The dev proxy and gateways answer 5xx with plain text or nothing
+    // when the API itself is down.
+    const unreachable = !parsed || data === null ? res.status >= 500 : false;
+    const message = typeof data?.error === 'string' ? data.error
+      : unreachable ? `The server is not responding (HTTP ${res.status}). Try again in a moment.`
+      : `The request failed (HTTP ${res.status}).`;
+    throw fail(message, { status: res.status, network: unreachable });
+  }
+
+  if (!parsed || (expect && !expect(data))) {
+    throw fail('The server sent a malformed response. Try again.', { status: res.status, malformed: true });
   }
   return data;
 }
 
 const json = (method, body) => ({ method, body: JSON.stringify(body) });
 
-export const api = {
-  me: () => request('/auth/me'),
-  signUp: (body) => request('/auth/signup', json('POST', body)),
-  signIn: (body) => request('/auth/login', json('POST', body)),
-  signOut: () => request('/auth/logout', { method: 'POST' }),
-  accounts: () => request('/auth/users'),
-  setRole: (id, role) => request(`/auth/users/${id}`, json('PATCH', { role })),
-  meta: () => request('/meta'),
-  health: () => request('/health'),
+// Shapes a successful reply must have before a component is given it.
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isAccount = (v) => isObject(v) && typeof v.id === 'string' && typeof v.role === 'string';
+// The library receives card summaries. Only a detail response carries scenes.
+const isSummary = (v) => isObject(v) && typeof v.id === 'string' && typeof v.status === 'string'
+  && typeof v.prompt === 'string' && typeof v.format === 'string';
+const isVideo = (v) => isSummary(v) && Array.isArray(v.scenes);
+const isVideoList = (v) => isObject(v) && Array.isArray(v.videos) && v.videos.every(isSummary);
+const isAccountList = (v) => Array.isArray(v) && v.every(isAccount);
+const isMeta = (v) => isObject(v) && Array.isArray(v.formats) && Array.isArray(v.styles)
+  && isObject(v.providers) && isObject(v.chains) && isObject(v.toolchain);
+const isCreated = (v) => isVideo(v) && isAccount(v.account);
 
-  createVideo: (body) => request('/videos', { method: 'POST', body: JSON.stringify(body) }),
-  listVideos: () => request('/videos'),
-  getVideo: (id) => request(`/videos/${id}`),
+export const api = {
+  // `boot: true` is the first check on page load, where 401 means "nobody is signed in".
+  me: ({ boot = false } = {}) => request('/auth/me', { expect: isAccount, quiet401: boot }),
+  signUp: (body) => request('/auth/signup', { ...json('POST', body), expect: isAccount, quiet401: true }),
+  signIn: (body) => request('/auth/login', { ...json('POST', body), expect: isAccount, quiet401: true }),
+  signOut: () => request('/auth/logout', { method: 'POST', quiet401: true }),
+  accounts: () => request('/auth/users', { expect: isAccountList }),
+  setRole: (id, role) => request(`/auth/users/${id}`, { ...json('PATCH', { role }), expect: isAccount }),
+  meta: () => request('/meta', { expect: isMeta }),
+  health: () => request('/health', { expect: isObject }),
+
+  createVideo: (body) => request('/videos', { ...json('POST', body), expect: isCreated }),
+  listVideos: () => request('/videos', { expect: isVideoList }),
+  getVideo: (id) => request(`/videos/${id}`, { expect: isVideo }),
+  renameVideo: (id, title) => request(`/videos/${id}`, { ...json('PATCH', { title }), expect: isVideo }),
   deleteVideo: (id) => request(`/videos/${id}`, { method: 'DELETE' }),
-  retryVideo: (id) => request(`/videos/${id}/retry`, { method: 'POST' }),
-  cancelVideo: (id) => request(`/videos/${id}/cancel`, { method: 'POST' }),
+  retryVideo: (id) => request(`/videos/${id}/retry`, { method: 'POST', expect: isVideo }),
+  cancelVideo: (id) => request(`/videos/${id}/cancel`, { method: 'POST', expect: isVideo }),
 };
 
 export const TERMINAL = ['done', 'failed', 'cancelled'];
@@ -74,7 +129,10 @@ export function formatBytes(n) {
 
 export function formatDuration(s) {
   if (!s) return '—';
-  const m = Math.floor(s / 60);
-  const sec = Math.round(s % 60);
+  // Round the total first. Rounding the seconds part on its own turned
+  // 59.9s into "60s" and 119.6s into "1:60".
+  const total = Math.round(s);
+  const m = Math.floor(total / 60);
+  const sec = total % 60;
   return m > 0 ? `${m}:${String(sec).padStart(2, '0')}` : `${sec}s`;
 }

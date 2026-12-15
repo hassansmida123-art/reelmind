@@ -30,3 +30,7 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Browser tests
+/test-results/
+/playwright-report/

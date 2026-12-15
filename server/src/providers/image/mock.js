@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { storyboard } from '../storyboard.js';
+import { SERVER_ROOT } from '../../config/env.js';
 import { ffmpeg, escapeFilterPath, FONT_CANDIDATES } from '../../utils/ffmpeg.js';
 import { resolvePath } from '../../storage/index.js';
 
@@ -59,7 +61,12 @@ function wrap(text, maxChars) {
   return lines;
 }
 
-export async function mockImage({ prompt, width, height, index = 0, filename }) {
+export async function mockImage({ prompt, width, height, index = 0, filename, useStoryboard }) {
+  if (useStoryboard && storyboard[index]) {
+    const suffix = width > height ? '-wide.webp' : '.webp';
+    const frame = path.resolve(SERVER_ROOT, '../client/public/art', storyboard[index].art + suffix);
+    return { buffer: await fs.readFile(frame), ext: 'webp' };
+  }
   const [c0, c1] = PALETTE[index % PALETTE.length];
   const out = resolvePath('images', filename);
   await fs.mkdir(path.dirname(out), { recursive: true });
@@ -84,7 +91,7 @@ export async function mockImage({ prompt, width, height, index = 0, filename }) 
       const size = Math.round(width / 38);
       const y = Math.round(height / 2 + height / 24 + i * size * 1.5);
       filters.push(
-        `drawtext=fontfile='${fontArg}':text='${safe}':fontsize=${size}` +
+        `drawtext=fontfile='${fontArg}':expansion=none:text='${safe}':fontsize=${size}` +
           `:fontcolor=white@0.85:x=(w-text_w)/2:y=${y}`,
       );
     });

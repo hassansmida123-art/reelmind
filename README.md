@@ -13,28 +13,67 @@ visual styles from photoreal to stick-figure doodle.
 
 ---
 
-## Quick start
+## Run a classroom demo
 
-Prerequisites: Node 18+, MongoDB running locally, FFmpeg on PATH.
+Use Node 22.13+ or 24+, npm, local MongoDB on 127.0.0.1 port 27017, and FFmpeg with
+ffprobe, libx264 and drawtext. On macOS the server looks for Homebrew ffmpeg-full
+before using PATH. Run from the repository root.
 
-```bash
-npm run install:all     # root + server + client
-cp .env.example server/.env
-npm run doctor          # check ffmpeg, mongo, fonts, providers
-npm run dev             # API on :5000, UI on :5173
+```sh
+npm run install:all   # once on a fresh checkout
+npm run doctor
+npm run demo
 ```
 
-Open <http://localhost:5173>.
+Open the loopback link printed by the launcher. Each run builds the client and creates
+a temporary database, media folder and admin login. The demo reads only FFmpeg paths
+from server/.env. It works without API keys. Pressing Ctrl+C disposes of this session's
+data, so download the MP4 first. Use sample data only.
 
-**It works with no API keys at all.** The offline providers produce a real,
-playable MP4 with real narration so the pipeline can be built and tested
-before any account exists. Add keys to upgrade each stage independently.
+1. Visit /library before signing in. Create an account to return to the library.
+2. Choose New video, then **The last orbit**. Keep Realistic and the 15-second target.
+   Try Portrait or Landscape. Generate, follow the progress, play and download.
+3. In Library, rename the video and reload. Try Escape in the delete dialog.
+4. Open the same URL in a private window and use the terminal's temporary admin login.
+   Change the student's role in Accounts. Reload the first window to see the new limit.
+   Check that a standard user cannot visit /admin/accounts.
+5. Delete the sample in Library. Generate a second video and stop it to show the refund.
 
----
+The sample has a bundled screenplay and original stills. Speech, caption timing, encoding,
+storage and authenticated delivery happen during the demo. Other offline prompts use
+templates and placeholder images. Local speech uses macOS voices or Windows SAPI.
+The last fallback is silence. Duration varies with the narration. Caption timing is estimated.
 
-## Demo accounts
+## Verify the project
 
-Open the app and choose **Create an account**. Use an email address and a password
+```sh
+npm test           # isolated HTTP, database, worker and FFmpeg tests
+npm run build      # production client
+npm run test:ui    # builds the client and runs the Playwright browser suite
+```
+
+Browser tests use installed Chrome on macOS. If using another system or Chrome
+is missing, run `npx playwright install chromium` once. The two test suites create their
+own randomly named local databases and temporary storage. Browser screenshots are in
+test-results. The API render test skips if the FFmpeg binaries are missing.
+
+## Develop with persistent storage
+
+Copy .env.example to server/.env only if it does not already exist. Set a random
+JWT_SECRET of at least 32 characters. For example, generate one locally with
+`node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"`.
+Keep the result private. Use PORT=5001 if 5000 is busy. Restart both servers after
+changing the port. Run `npm run dev` and open http://localhost:5173.
+
+The normal provider chains can contact external services. To stay local, set
+SCRIPT_PROVIDERS=mock, IMAGE_PROVIDERS=mock and VOICE_PROVIDERS=macos,sapi,mock.
+The illustrated preset is exclusive to the classroom launcher. The remaining provider
+notes in this README describe optional integrations. Their quotas, pricing and model
+availability can change and are outside the automated tests.
+
+## Persistent accounts
+
+Open the app and choose **Create account**. Use an email address and a password
 of 12–128 characters. Signup validates email format without sending a verification email.
 
 - Standard accounts start with 3 video credits. An admin can raise an account to
@@ -140,7 +179,7 @@ Each stage runs an ordered chain and falls through on failure:
 ```
 SCRIPT_PROVIDERS=gemini,groq,openrouter,mock
 IMAGE_PROVIDERS=cloudflare,pollinations,mock
-VOICE_PROVIDERS=elevenlabs,sapi,mock
+VOICE_PROVIDERS=elevenlabs,macos,sapi,mock
 ```
 
 One mechanism covers three separate problems: a provider out of free quota, a
@@ -160,19 +199,20 @@ a config entry in `providers/script/index.js` — not a new file.
 
 | Stage | Provider | Key needed | Notes |
 |---|---|---|---|
-| Script | `groq` | `GROQ_API_KEY` | Free tier, fastest — runs first. **Verified working.** |
-| Script | `gemini` | `GEMINI_API_KEY` | Free tier, native structured output. **Verified working.** |
+| Script | `groq` | `GROQ_API_KEY` | Free tier, fastest — runs first. |
+| Script | `gemini` | `GEMINI_API_KEY` | Free tier, native structured output. |
 | Script | `openrouter` | `OPENROUTER_API_KEY` | Has `:free` models |
 | Script | `opencode` | `OPENCODE_API_KEY` | OpenCode Zen gateway, ~70 models. **Pay-as-you-go** |
 | Script | `omniroute` | `OMNIROUTE_API_KEY` | Local gateway on port 20128; must be started first |
-| Script | `ollama` | — | Local model, no quota, works offline. **Verified working.** |
+| Script | `ollama` | — | Local model, no quota, works offline.  |
 | Script | `mock` | — | Offline template, deterministic |
-| Image | `aihorde` | `AIHORDE_API_KEY` | Crowdsourced, free, ~300 models, per-style model choice. Async. **Verified working.** |
+| Image | `aihorde` | `AIHORDE_API_KEY` | Crowdsourced, free, ~300 models, per-style model choice. Async.  |
 | Image | `huggingface` | `HUGGINGFACE_API_KEY` | FLUX.1-schnell on the HF router. **Unverified — no token yet** |
 | Image | `cloudflare` | account id + token | Workers AI. Only ~5 images/day free — see below. |
 | Image | `pollinations` | — | **Returned HTTP 402 as of 2026-12-02** — appears to require auth now |
 | Image | `mock` | — | FFmpeg-drawn placeholder, fully offline |
 | Voice | `elevenlabs` | `ELEVENLABS_API_KEY` | Best quality, **very small free tier**, see caveat below |
+| Voice | `macos` | — | Built-in macOS speech, offline |
 | Voice | `sapi` | — | Windows built-in TTS, offline, unlimited |
 | Voice | `mock` | — | Correctly-timed silence, never fails |
 
@@ -348,8 +388,7 @@ Two separate things block the free tier, and they produce different errors:
   `voices_read` cannot list voices and one without `user_read` cannot report
   remaining quota. Regenerate the key with those scopes ticked.
 
-Until that is sorted the chain falls through to `sapi`, so renders still
-finish with narration.
+When available, a local system voice can narrate the video if the hosted provider fails.
 
 ### Budget warning: ElevenLabs
 
@@ -374,13 +413,19 @@ coursework.
 |---|---|---|
 | `GET` | `/api/health` | Mongo + worker status |
 | `GET` | `/api/meta` | Formats, toolchain, which providers are usable |
+| `POST` | `/api/auth/signup`, `/api/auth/login`, `/api/auth/logout` | Start or revoke a session |
+| `GET` | `/api/auth/me` | Current account and usage |
+| `GET` | `/api/auth/users` | Admin account list |
+| `PATCH` | `/api/auth/users/:id` | Admin assigns standard or premium |
 | `POST` | `/api/videos` | Queue a render → `202` + job id |
-| `GET` | `/api/videos` | List |
+| `GET` | `/api/videos` | Newest first, 30 summaries by default, up to 100 with ?limit=100 |
 | `GET` | `/api/videos/:id` | Poll one job |
+| `PATCH` | `/api/videos/:id` | Rename a terminal job with a title of 1–120 characters |
+| `POST` | `/api/videos/:id/cancel` | Stop a job and return its credit |
 | `POST` | `/api/videos/:id/retry` | Requeue a failed job |
 | `DELETE` | `/api/videos/:id` | Delete job and its media |
 
-Generated media is served from `/media/<bucket>/<file>`.
+Only the owner or an admin can fetch media from `/media/<bucket>/<file>`.
 
 ---
 
@@ -461,7 +506,6 @@ All three cost real debugging time:
 
 ## Roadmap
 
-- [ ] User accounts (the `owner` field on `Video` is already reserved)
 - [ ] Background music track with ducking under narration
 - [ ] Forced alignment for true word-level caption timing (it is estimated today)
 - [ ] Cloudflare R2 storage driver
@@ -475,7 +519,7 @@ which provider each stage will actually use.
 | Symptom | Cause |
 |---|---|
 | Every video is a coloured gradient | No image key — `mock` is being used |
-| No sound | `mock` voice provider; install a key or use `sapi` on Windows |
+| No sound | `mock` voice provider; try `macos` on Mac or `sapi` on Windows |
 | `ECONNREFUSED 27017` | MongoDB is not running |
 | Captions missing | No TTF font found; `doctor` will say so |
 | Captions show but the highlight pill does not | The image behind it is the same violet; change `caption.highlight` in `formats.js` |

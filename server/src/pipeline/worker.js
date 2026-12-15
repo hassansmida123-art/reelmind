@@ -29,14 +29,13 @@ export async function processVideo(video) {
     return save(...args);
   };
 
-  video.attempts += 1;
-  video.startedAt = new Date();
-  video.error = null;
-  await video.save();
-
-  log.info(`job ${video._id} started — "${video.prompt.slice(0, 60)}"`);
-
   try {
+    video.attempts += 1;
+    video.startedAt = new Date();
+    video.error = null;
+    await video.save();
+
+    log.info(`job ${video._id} started`);
     await stepScript(video, log);
     await stepImages(video, log);
     await stepVoice(video, log);

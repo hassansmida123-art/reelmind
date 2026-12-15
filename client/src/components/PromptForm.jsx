@@ -1,174 +1,191 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { ArrowRight, LoaderCircle, SlidersHorizontal, WifiOff } from 'lucide-react';
 import ImageProviderPicker from './ImageProviderPicker.jsx';
+import ProviderStatus from './ProviderStatus.jsx';
 import StylePicker from './StylePicker.jsx';
+import {
+  EXAMPLES, FORMAT_NAMES, LANGUAGES, PROMPT_MAX, PROMPT_MIN, VOICES, isBundledDemo,
+} from './formOptions.js';
 
-const VOICES = [
-  { key: 'female', label: 'Female', icon: '♀' },
-  { key: 'male', label: 'Male', icon: '♂' },
-];
+/**
+ * The prompt editor. Its values live in CreatePage (`draft`) so the live
+ * preview beside it can follow every change.
+ */
+export default function PromptForm({
+  draft, onChange, formats, styles, meta, onSubmit, busy, submitting, error,
+}) {
+  const ids = { prompt: useId(), help: useId(), length: useId() };
+  // Do not complain about an empty box before the user has tried anything.
+  const [touched, setTouched] = useState(false);
+  const promptRef = useRef(null);
+  const blockedRef = useRef(null);
 
-const EXAMPLES = [
-  'why cats purr',
-  'how the Sahara desert was once green',
-  'the physics behind why the sky is blue',
-  '3 habits that quietly ruin your sleep',
-];
+  // Functional update: two changes in the same tick must not overwrite each other.
+  const set = (patch) => onChange((current) => ({ ...current, ...patch }));
 
-export default function PromptForm({ formats, styles, imageAvailability, onSubmit, busy }) {
-  const [prompt, setPrompt] = useState('');
-  const [format, setFormat] = useState('9:16');
-  const [style, setStyle] = useState('realistic');
-  const [targetSeconds, setTargetSeconds] = useState(45);
-  const [language, setLanguage] = useState('en');
-  const [subtitles, setSubtitles] = useState(true);
-  const [imageProvider, setImageProvider] = useState('auto');
-  const [voiceGender, setVoiceGender] = useState('female');
+  const length = draft.prompt.trim().length;
+  const tooShort = length < PROMPT_MIN;
+  const invalid = touched && tooShort;
 
-  const picked = (imageAvailability ?? []).find((p) => p.name === imageProvider);
+  const imageAvailability = meta?.imageAvailability;
+  const picked = (imageAvailability ?? []).find((p) => p.name === draft.imageProvider);
   const blocked = Boolean(picked && !picked.available);
 
-  const submit = (e) => {
-    e.preventDefault();
-    if (prompt.trim().length < 3) return;
-    // The server rejects this too (409); stopping here saves the round trip
-    // and keeps the reason next to the control that caused it.
-    if (blocked) return;
-    onSubmit({
-      prompt: prompt.trim(), format, style, targetSeconds, language, subtitles, imageProvider, voiceGender,
-    });
+  const submit = (event) => {
+    event.preventDefault();
+    setTouched(true);
+    // The server rejects both of these too; stopping here saves the round
+    // trip and keeps the reason next to the control that caused it.
+    // On a phone the prompt is a screen or more above the button, so the
+    // message alone would be out of sight: go to the problem.
+    if (tooShort) {
+      promptRef.current?.scrollIntoView({ block: 'center' });
+      promptRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (blocked) {
+      blockedRef.current?.focus();
+      return;
+    }
+    onSubmit({ ...draft, prompt: draft.prompt.trim() });
   };
 
   return (
-    <form className="card prompt-form" onSubmit={submit}>
-      <label className="field">
-        <span className="field-label">What should the video be about?</span>
-        <textarea
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder="e.g. why cats purr"
-          rows={3}
-          maxLength={2000}
-          disabled={busy}
-        />
-      </label>
-
-      <div className="examples">
-        {EXAMPLES.map((ex) => (
-          <button key={ex} type="button" className="chip" onClick={() => setPrompt(ex)} disabled={busy}>
-            {ex}
-          </button>
-        ))}
+    <form className="panel composer" onSubmit={submit} noValidate>
+      <div className="panel-head">
+        <h1>New video</h1>
+        {meta?.offline && (
+          <span className="badge badge-warn" title="No online providers are in use. Renders use the built-in offline providers.">
+            <WifiOff size={11} aria-hidden="true" /> Offline
+          </span>
+        )}
       </div>
 
-      <div className="field-row">
-        <label className="field">
-          <span className="field-label">Format</span>
-          <div className="format-picker">
-            {(formats ?? []).map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                className={`format-option ${format === f.key ? 'is-active' : ''}`}
-                onClick={() => setFormat(f.key)}
-                disabled={busy}
-              >
-                <span className={`format-shape shape-${f.key.replace(':', '-')}`} />
-                <strong>{f.key}</strong>
-                <small>{f.width}&times;{f.height}</small>
-              </button>
-            ))}
-          </div>
-        </label>
-      </div>
-
-      <StylePicker styles={styles} value={style} onChange={setStyle} disabled={busy} />
-
-      <div className="field-row">
-        <label className="field">
-          <span className="field-label">Length — {targetSeconds}s</span>
-          <input
-            type="range"
-            min={15}
-            max={120}
-            step={5}
-            value={targetSeconds}
-            onChange={(e) => setTargetSeconds(Number(e.target.value))}
-            disabled={busy}
-          />
-        </label>
-
-        <label className="field field-narrow">
-          <span className="field-label">Language</span>
-          <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={busy}>
-            <option value="en">English</option>
-            <option value="fr">Français</option>
-          </select>
-        </label>
-      </div>
-
-      <div className="field-row">
+      <div className="panel-body composer-body">
         <div className="field">
-          <span className="field-label">Voice-over</span>
-          <div className="format-picker" role="radiogroup" aria-label="Voice-over">
-            {VOICES.map((v) => (
-              <button
-                key={v.key}
-                type="button"
-                role="radio"
-                aria-checked={voiceGender === v.key}
-                className={`format-option voice-option ${voiceGender === v.key ? 'is-active' : ''}`}
-                onClick={() => setVoiceGender(v.key)}
-                disabled={busy}
-              >
-                <span className="voice-icon" aria-hidden="true">{v.icon}</span>
-                <strong>{v.label}</strong>
+          <label className="field-label" htmlFor={ids.prompt}>
+            What should the video be about?
+            <span className="aside" aria-hidden="true">{draft.prompt.length} / {PROMPT_MAX}</span>
+          </label>
+          <textarea
+            id={ids.prompt}
+            ref={promptRef}
+            value={draft.prompt}
+            onChange={(e) => set({ prompt: e.target.value })}
+            onBlur={() => setTouched(true)}
+            placeholder="A one-line idea, e.g. why cats purr"
+            rows={2}
+            maxLength={PROMPT_MAX}
+            disabled={busy}
+            aria-invalid={invalid}
+            aria-describedby={ids.help}
+          />
+          <p id={ids.help} className={invalid ? 'field-error' : 'hint'} role={invalid ? 'alert' : undefined}>
+            {invalid
+              ? `Write at least ${PROMPT_MIN} characters so there is something to make a video about.`
+              : !meta?.offline ? 'A sentence or two is enough to get started.'
+              : isBundledDemo(draft) ? 'Bundled story and images with narration from this computer.'
+              : 'Try “The last orbit” for illustrated scenes. Other prompts use placeholders.'}
+          </p>
+
+          <div className="examples" role="group" aria-label="Example prompts">
+            {EXAMPLES.map((example) => (
+              <button key={example.label} type="button" className="chip" disabled={busy}
+                data-selected={draft.prompt === example.apply.prompt}
+                onClick={() => { set(example.apply); setTouched(false); }}>
+                {example.label}
               </button>
             ))}
           </div>
-          <small className="hint">
-            ElevenLabs voice. If ElevenLabs is out of credits, the Windows fallback may only have a female voice.
-          </small>
         </div>
-      </div>
 
-      <div className="field-row">
-        <ImageProviderPicker
-          availability={imageAvailability}
-          value={imageProvider}
-          onChange={setImageProvider}
-          disabled={busy}
-        />
-      </div>
+        <StylePicker styles={styles} value={draft.style} onChange={(style) => set({ style })} disabled={busy} />
 
-      <div className={`caption-toggle ${subtitles ? 'is-on' : ''}`}>
+        <div className="composer-grid">
+          <fieldset className="field">
+            <legend>
+              Format
+              <span className="aside">{draft.format}</span>
+            </legend>
+            <div className="segmented">
+              {formats.map((f) => (
+                <button key={f.key} type="button" aria-pressed={draft.format === f.key}
+                  onClick={() => set({ format: f.key })} disabled={busy}
+                  title={`${f.width}×${f.height}`}>
+                  <span className={`shape shape-${f.key.replace(':', '-')}`} aria-hidden="true" />
+                  {FORMAT_NAMES[f.key] ?? f.key}<span className="sr-only"> {f.key}</span>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset className="field">
+            <legend>Voice-over</legend>
+            <div className="segmented">
+              {VOICES.map((v) => (
+                <button key={v.key} type="button" aria-pressed={draft.voiceGender === v.key}
+                  onClick={() => set({ voiceGender: v.key })} disabled={busy}>
+                  {v.label}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="field">
+            <label className="field-label" htmlFor={ids.length}>
+              Length <span className="aside">{draft.targetSeconds}s</span>
+            </label>
+            <input id={ids.length} type="range" min={15} max={120} step={5}
+              value={draft.targetSeconds}
+              onChange={(e) => set({ targetSeconds: Number(e.target.value) })}
+              aria-valuetext={`${draft.targetSeconds} seconds`}
+              disabled={busy} />
+          </div>
+
+          <label className="field">
+            <span className="field-label">Language</span>
+            <select value={draft.language} onChange={(e) => set({ language: e.target.value })} disabled={busy}>
+              {LANGUAGES.map((l) => <option key={l.key} value={l.key}>{l.label}</option>)}
+            </select>
+          </label>
+        </div>
+
         <label className="switch">
-          <input
-            type="checkbox"
-            checked={subtitles}
-            onChange={(e) => setSubtitles(e.target.checked)}
-            disabled={busy}
-          />
-          <span className="switch-track" aria-hidden="true" />
-          <span className="switch-label">
+          <input type="checkbox" checked={draft.subtitles}
+            onChange={(e) => set({ subtitles: e.target.checked })} disabled={busy} />
+          <span className="switch-text">
             <strong>Captions</strong>
-            <small>{subtitles ? 'Burned into the video, word by word' : 'No text on screen'}</small>
+            <small>{draft.subtitles ? 'Burned into the video, word by word' : 'No text on screen'}</small>
           </span>
         </label>
 
-        {/* Shows the style the renderer will actually produce, so the
-            choice is not made from a word like "captions" alone. */}
-        <p className="caption-sample" aria-hidden="true">
-          <span>WORD</span> <span className="is-active">BY</span> <span>WORD</span>
-        </p>
+        <details className="advanced">
+          <summary><SlidersHorizontal size={14} aria-hidden="true" /> Advanced: providers</summary>
+          <div className="advanced-body">
+            <ImageProviderPicker
+              availability={imageAvailability}
+              value={draft.imageProvider}
+              onChange={(imageProvider) => set({ imageProvider })}
+              disabled={busy}
+            />
+            <ProviderStatus meta={meta} />
+          </div>
+        </details>
       </div>
 
-      <button
-        className="btn btn-primary btn-lg"
-        type="submit"
-        disabled={busy || blocked || prompt.trim().length < 3}
-      >
-        {busy ? 'Generating…' : blocked ? `${imageProvider} unavailable` : 'Generate video'}
-      </button>
+      <div className="composer-foot">
+        {error && <p className="notice notice-error" role="alert">{error}</p>}
+        {blocked && (
+          <p className="notice notice-error" role="alert" tabIndex={-1} ref={blockedRef}>
+            {draft.imageProvider} is unavailable: {picked.reason}. Pick another image provider under Advanced.
+          </p>
+        )}
+        <button className="btn btn-primary btn-lg btn-block" type="submit" disabled={busy || blocked}>
+          {busy
+            ? <><LoaderCircle size={17} className="spin" aria-hidden="true" /> {submitting ? 'Starting…' : 'Generating…'}</>
+            : <>Generate video <ArrowRight size={17} aria-hidden="true" /></>}
+        </button>
+      </div>
     </form>
   );
 }

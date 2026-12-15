@@ -1,0 +1,86 @@
+/* The signed-in shell: a slim sticky top bar and a centred page. */
+.app { min-height: 100dvh; display: flex; flex-direction: column; }
+
+.topbar {
+  position: sticky; top: 0; z-index: 30;
+  height: var(--topbar-h);
+  background: rgba(15, 14, 13, 0.9); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+.topbar-inner {
+  height: 100%; width: min(var(--page-w), 100%); margin: 0 auto; padding: 0 var(--gutter);
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px;
+}
+.brand-link { display: inline-flex; text-decoration: none; border-radius: var(--r); }
+.topbar .brand-name { font-size: 15.5px; }
+
+.nav { display: flex; align-items: center; gap: 2px; justify-self: start; }
+.nav a {
+  position: relative; display: inline-flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 12px; border-radius: var(--r);
+  color: var(--muted); font-size: 13.5px; font-weight: 700; text-decoration: none;
+  transition: color var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.nav a:hover { color: var(--text); background: var(--surface-2); }
+.nav a.is-active { color: var(--text); }
+.nav a.is-active::after {
+  content: ''; position: absolute; left: 12px; right: 12px; bottom: -10px; height: 2px;
+  background: var(--accent); border-radius: 2px;
+}
+.nav .count {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 99px;
+  display: inline-grid; place-items: center;
+  background: var(--surface-3); color: var(--text-soft); font-family: var(--mono); font-size: 10.5px;
+}
+
+.account { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.account .badge { flex: none; }
+.account-email { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 22ch; }
+.credits { font-family: var(--mono); font-size: 11.5px; color: var(--text-soft); white-space: nowrap; }
+.credits b { color: var(--text); font-weight: 600; }
+.credits.is-empty b { color: var(--danger); }
+
+.page { flex: 1; width: min(var(--page-w), 100%); margin: 0 auto; padding: 24px var(--gutter) 72px; }
+.page-banners { display: grid; gap: 10px; margin-bottom: 16px; }
+.page-banners:empty { display: none; }
+
+.page-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.page-head h1 { font-size: 22px; letter-spacing: -0.025em; }
+.page-head p { color: var(--muted); font-size: 13.5px; margin-top: 4px; }
+
+.footer {
+  border-top: 1px solid var(--line); color: var(--muted);
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase;
+}
+.footer-inner { width: min(var(--page-w), 100%); margin: 0 auto; padding: 14px var(--gutter); display: flex; justify-content: space-between; gap: 12px; }
+
+@media (max-width: 980px) {
+  .account-email { display: none; }
+}
+@media (max-width: 720px) {
+  .topbar-inner { gap: 8px; }
+  .topbar .brand-text { display: none; }
+  .nav a { padding: 0 10px; }
+  .nav a .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nav a.is-active { background: var(--surface-2); }
+  .nav a.is-active::after { left: 10px; right: 10px; }
+  .account { gap: 8px; }
+  .account .signout-label { display: none; }
+  .account .btn { width: 34px; padding: 0; }
+}
+/*
+ * Phones down to 320px. The role and the credit count are information,
+ * so they stay; what gives way is decoration: the library count, the
+ * word "credits" (the number keeps its full spoken label), and padding.
+ */
+@media (max-width: 420px) {
+  .topbar-inner { gap: 6px; }
+  .nav a { padding: 0 8px; }
+  .nav .count { display: none; }
+  .account { gap: 6px; }
+  .account .badge { padding: 0 6px; letter-spacing: 0.04em; }
+  .account .btn { width: 32px; }
+}
+@media (max-width: 360px) {
+  .credits-word { display: none; }
+}

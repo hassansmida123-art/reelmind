@@ -1,6 +1,7 @@
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
-import { env } from './config/env.js';
+import { env, SERVER_ROOT } from './config/env.js';
 import { connectDb } from './db/connect.js';
 import { ensureStorage, LOCAL_MEDIA_ROOT } from './storage/index.js';
 import { startWorker, requeueStale } from './pipeline/worker.js';
@@ -14,7 +15,7 @@ const log = makeLogger('server');
 const app = express();
 
 const allowedOrigins = [env.clientOrigin];
-if (env.nodeEnv !== 'production') allowedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173');
+if (env.nodeEnv !== 'production' && !env.classroom) allowedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173');
 app.use(cors({ origin: allowedOrigins }));
 app.use((req, res, next) => {
   const origin = req.get('origin');
@@ -43,6 +44,13 @@ app.get('/media/:bucket/:filename', requireUser, async (req, res, next) => {
 
 app.use('/api', api);
 
+// A single loopback origin serves the compiled SPA and its protected media.
+if (env.classroom) {
+  const dist = path.resolve(SERVER_ROOT, '../client/dist');
+  app.use(express.static(dist));
+  app.get(/^(?!\/(?:api|media)(?:\/|$)).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
+
 app.get('/', (_req, res) => {
   res.json({
     name: 'ReelMind API',
@@ -55,6 +63,7 @@ app.use((req, res) => res.status(404).json({ error: `no route ${req.method} ${re
 
 // Four args marks this as Express's error handler.
 app.use((err, _req, res, _next) => {
+  if (res.headersSent) return _next(err);
   log.error(err.message);
   if (env.nodeEnv !== 'production') console.error(err.stack);
   const status = err.status ?? 500;
@@ -77,15 +86,21 @@ async function main() {
   const dbOk = await connectDb();
   if (dbOk) {
     await initializeAccounts();
-    await requeueStale();
-    startWorker();
+    if (env.workerEnabled) {
+      await requeueStale();
+      startWorker();
+    } else {
+      log.info('worker disabled (WORKER_ENABLED=false) — jobs stay queued');
+    }
   } else {
     log.warn('running without a database — the API will error until Mongo is up');
   }
 
-  app.listen(env.port, () => {
-    log.ok(`API listening on http://localhost:${env.port}`);
-    log.info(`client origin allowed: ${env.clientOrigin}`);
+  const server = app.listen(env.port, env.nodeEnv === 'test' ? '127.0.0.1' : undefined, () => {
+    if (env.classroom) allowedOrigins.splice(0, allowedOrigins.length, `http://127.0.0.1:${server.address().port}`);
+    // Report the port actually bound: PORT=0 asks the OS for any free one.
+    log.ok(`API listening on http://localhost:${server.address().port}`);
+    log.info(`client origin allowed: ${allowedOrigins[0]}`);
   });
 }
 

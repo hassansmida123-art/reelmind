@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { isStoryboard } from '../../providers/storyboard.js';
 import { AllProvidersFailed, isPaymentReason, isQuotaReason } from '../../providers/chain.js';
 import { generateImage } from '../../providers/image/index.js';
 import { STATUS } from '../../models/Video.js';
@@ -38,6 +39,7 @@ export async function stepImages(video, log) {
           // Providers that can pick a model per style (aihorde) need the key
           // itself, not just the prompt suffix derived from it.
           style: video.style,
+          useStoryboard: isStoryboard(video),
           width: genWidth,
           height: genHeight,
           index: scene.index,

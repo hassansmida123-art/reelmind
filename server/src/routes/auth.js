@@ -13,7 +13,7 @@ const log = makeLogger('auth');
 const router = Router();
 const derive = promisify(scrypt);
 const lifetime = 7 * 24 * 60 * 60 * 1000;
-const cookie = 'reelmind_session';
+const cookie = env.classroom ? 'reelmind_demo' : 'reelmind_session';
 const cookieOptions = { httpOnly: true, sameSite: 'strict', secure: env.nodeEnv === 'production', path: '/' };
 const jwtOptions = { algorithms: ['HS256'] };
 
@@ -121,7 +121,7 @@ function limitCredentials(req, res, next) {
     entry = { expiresAt: now + windowMs, count: 0 };
     loginAttempts.set(req.ip, entry);
   }
-  if (++entry.count > 10) return res.status(429).json({ error: 'Too many attempts. Try again in a minute.' });
+  if (++entry.count > env.authAttemptsPerMinute) return res.status(429).json({ error: 'Too many attempts. Try again in a minute.' });
   next();
 }
 

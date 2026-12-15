@@ -193,13 +193,13 @@ export async function stepAssemble(video, log) {
     // Poster frame, taken a little way in so it is not a black first frame.
     const thumbName = `${video._id}.jpg`;
     const thumbFile = resolvePath('videos', thumbName);
-    await ffmpeg(
+    const poster = await ffmpeg(
       ['-ss', '1', '-i', outFile, '-frames:v', '1', '-q:v', '3', '-y', thumbFile],
       { timeoutMs: 60_000 },
     ).catch(() => log.warn('thumbnail extraction failed (non-fatal)'));
 
     video.videoPath = toKey('videos', outName);
-    video.thumbnailPath = toKey('videos', thumbName);
+    video.thumbnailPath = poster ? toKey('videos', thumbName) : video.scenes[0]?.imagePath;
     video.durationSec = await probeDuration(outFile);
     video.sizeBytes = await statSize(video.videoPath);
 

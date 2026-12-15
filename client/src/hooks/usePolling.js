@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from 'react';
  */
 export function usePolling(fn, { intervalMs = 1500, enabled = true, stopWhen } = {}) {
   const [data, setData] = useState(null);
+  // { message, status, final }. `final` means polling has given up (a 4xx);
+  // otherwise the next attempt is already scheduled.
   const [error, setError] = useState(null);
   // Callers pass fresh closures on every render. Keeping both in refs means
   // a re-render never restarts the loop: when `stopWhen` was an effect
@@ -35,10 +37,12 @@ export function usePolling(fn, { intervalMs = 1500, enabled = true, stopWhen } =
         if (savedStopWhen.current?.(result)) return;
       } catch (err) {
         if (cancelled) return;
-        setError(err.message);
         // 4xx will not fix itself (not found, not yours, signed out):
-        // asking again every interval only loads the server.
-        if (err.status >= 400 && err.status < 500) return;
+        // asking again every interval only loads the server. Anything
+        // else (network down, 5xx, a garbled reply) is retried.
+        const final = err.status >= 400 && err.status < 500;
+        setError({ message: err.message, status: err.status ?? 0, final });
+        if (final) return;
       }
       timer = setTimeout(run, intervalMs);
     };

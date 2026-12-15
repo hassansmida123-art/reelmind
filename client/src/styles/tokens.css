@@ -1,0 +1,49 @@
+/*
+ * Design tokens. A warm graphite editing room: near-black surfaces, ivory
+ * type, and one accent (persimmon) that always carries dark text.
+ */
+:root {
+  color-scheme: dark;
+
+  --bg: #0f0e0d;
+  --bg-sunken: #0b0a09;
+  --surface: #171513;
+  --surface-2: #1f1c19;
+  --surface-3: #292521;
+
+  --line: rgba(241, 235, 225, 0.09);
+  --line-strong: rgba(241, 235, 225, 0.17);
+
+  --text: #f1ebe1;
+  --text-soft: #cfc7ba;
+  --muted: #a39b8e;
+
+  --accent: #f0692a;
+  --accent-hover: #ff7d42;
+  --accent-ink: #1a0f08;
+  --accent-wash: rgba(240, 105, 42, 0.13);
+
+  --ok: #8fc08f;
+  --warn: #e3b25a;
+  --danger: #ff7a6b;
+  --danger-solid: #c23a34;
+  --danger-wash: rgba(255, 122, 107, 0.11);
+
+  --font: 'Manrope Variable', 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --r-sm: 7px;
+  --r: 10px;
+  --r-lg: 14px;
+
+  --topbar-h: 56px;
+  --page-w: 1240px;
+  --gutter: 20px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 120ms;
+}
+
+@media (max-width: 480px) {
+  :root { --gutter: 14px; }
+}

@@ -35,7 +35,7 @@ export const AUTO_PROVIDER = 'auto';
  * them. This reflects what the server knows, not what Cloudflare knows.
  */
 export function imageProviderAvailability() {
-  return imageProviderNames().map((name) => {
+  return imageProviderNames().filter(name => !env.classroom || name === 'mock').map((name) => {
     const configured = (providerConfigured[name] ?? (() => true))();
     const inChain = env.chains.image.includes(name);
 

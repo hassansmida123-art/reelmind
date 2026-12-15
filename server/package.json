@@ -10,7 +10,8 @@
     "start": "node src/index.js",
     "worker": "node src/pipeline/worker.js --standalone",
     "doctor": "node src/utils/doctor.js",
-    "test:providers": "node scripts/test-providers.mjs"
+    "test:providers": "node scripts/test-providers.mjs",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
     "cors": "^2.8.5",

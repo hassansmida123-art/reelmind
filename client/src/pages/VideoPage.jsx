@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
+import { LoaderCircle, TriangleAlert, WifiOff } from 'lucide-react';
 import { api, isTerminal } from '../api/client.js';
 import { usePolling } from '../hooks/usePolling.js';
 import JobProgress from '../components/JobProgress.jsx';
@@ -13,11 +14,27 @@ import SceneList from '../components/SceneList.jsx';
  */
 export default function VideoPage() {
   const { id } = useParams();
-  return <VideoWatcher key={id} id={id} />;
+  const topRef = useRef(null);
+
+  // Arriving here (most often by pressing Generate at the bottom of a long
+  // form on a phone) should show the progress, not wherever the page was
+  // scrolled to. Focus follows, so a screen reader starts here as well.
+  useEffect(() => {
+    const top = topRef.current;
+    if (!top) return;
+    top.scrollIntoView({ block: 'start' });
+    top.focus({ preventScroll: true });
+  }, [id]);
+
+  return (
+    <div ref={topRef} className="video-page" role="region" tabIndex={-1} aria-label="Video">
+      <VideoWatcher key={id} id={id} />
+    </div>
+  );
 }
 
 function VideoWatcher({ id }) {
-  const { refreshLibrary, refreshAccount, setCurrentId, setRendering } = useOutletContext();
+  const { refreshLibrary, refreshAccount, setRendering } = useOutletContext();
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState(null);
 
@@ -36,10 +53,9 @@ function VideoWatcher({ id }) {
 
   const status = video?.status;
   useEffect(() => {
-    if (status) setCurrentId(id);
     setRendering(Boolean(status) && !isTerminal(status));
     return () => setRendering(false);
-  }, [id, status, setCurrentId, setRendering]);
+  }, [status, setRendering]);
 
   const handleCancel = async (v) => {
     setCancelError(null);
@@ -53,19 +69,42 @@ function VideoWatcher({ id }) {
   };
 
   if (!video) {
-    // A bad or foreign id answers 400/404; say so rather than spin forever.
-    return error ? (
-      <div className="card placeholder-card">
-        <p className="error-box" role="alert">This video could not be opened: {error}</p>
-        <p><Link className="btn btn-sm" to="/library">Back to the library</Link></p>
+    // A bad or foreign id answers 400/404: say so rather than spin forever.
+    if (error?.final) {
+      return (
+        <div className="panel state" role="alert">
+          <TriangleAlert size={22} aria-hidden="true" />
+          <h2>This video could not be opened</h2>
+          <p>{error.message}</p>
+          <Link className="btn" to="/library">Back to the library</Link>
+        </div>
+      );
+    }
+    return (
+      <div className="panel state" role="status">
+        <LoaderCircle size={22} className="spin" aria-hidden="true" />
+        <p>{error ? `Could not load the video yet. Trying again… (${error.message})` : 'Loading video…'}</p>
       </div>
-    ) : <div className="card placeholder-card" role="status">Loading video…</div>;
+    );
   }
 
   return (
     <>
+      {/* The video is on screen but the latest check failed. */}
+      {error && (error.final ? (
+        <p className="notice notice-error" role="alert">
+          <TriangleAlert size={15} aria-hidden="true" />
+          <span>This video can no longer be updated: {error.message}. What you see is the last known state.</span>
+          <Link className="btn btn-sm" to="/library">Library</Link>
+        </p>
+      ) : (
+        <p className="notice" role="status">
+          <WifiOff size={15} aria-hidden="true" />
+          <span>Could not check on this video just now. Trying again… ({error.message})</span>
+        </p>
+      ))}
       <JobProgress video={video} onCancel={handleCancel} cancelling={cancelling} />
-      {cancelError && <p className="error-box" role="alert">{cancelError}</p>}
+      {cancelError && <p className="notice notice-error" role="alert">{cancelError}</p>}
       {video.status === 'done' && <VideoPlayer video={video} />}
       <SceneList scenes={video.scenes} />
     </>

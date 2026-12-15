@@ -70,7 +70,7 @@ export async function runChain({ kind, order, registry, args, onAttempt }) {
  * vocabulary they all reach for rather than on any one provider's shape.
  */
 export function isQuotaReason(text = '') {
-  return /quota|allocation|rate limit|rate-limit|too many requests|429|neuron|payment required|402|insufficient/i
+  return /quota|allocation|rate limit|rate-limit|too many requests|\b429\b|neuron|payment required|\b402\b|insufficient/i
     .test(String(text));
 }
 
@@ -82,7 +82,7 @@ export function isQuotaReason(text = '') {
  * true. Hugging Face answers 402 for an account with no credits at all.
  */
 export function isPaymentReason(text = '') {
-  return /payment required|402|purchase|pre-paid|prepaid|subscribe|billing|insufficient (funds|balance|credit)/i
+  return /payment required|\b402\b|purchase|pre-paid|prepaid|subscribe|billing|insufficient (funds|balance|credit)/i
     .test(String(text));
 }
 

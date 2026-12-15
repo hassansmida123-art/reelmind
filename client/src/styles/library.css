@@ -1,0 +1,41 @@
+.library { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+.lib-notice { margin-bottom: 14px; }
+
+.lib-card {
+  display: grid; grid-template-rows: auto 1fr; overflow: hidden; min-width: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
+  transition: border-color var(--fast) var(--ease);
+}
+.lib-card:hover { border-color: var(--line-strong); }
+
+.lib-thumb { position: relative; display: block; aspect-ratio: 4 / 5; background: var(--bg-sunken); overflow: hidden; }
+.lib-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform 300ms var(--ease); }
+.lib-thumb:hover img { transform: scale(1.03); }
+.lib-thumb:focus-visible { outline-offset: -3px; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+.lib-thumb-empty { position: absolute; inset: 0; display: grid; place-items: center; color: #5d564d; }
+.lib-format, .lib-duration {
+  position: absolute; bottom: 8px; padding: 3px 6px; border-radius: 5px;
+  background: rgba(11, 10, 9, 0.78); color: var(--text);
+}
+.lib-format { left: 8px; }
+.lib-duration { right: 8px; }
+
+.lib-body { display: grid; gap: 9px; padding: 12px 12px 12px; align-content: start; }
+.lib-title { font-size: 14.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lib-title a { text-decoration: none; }
+.lib-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lib-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; font-size: 12px; color: var(--muted); text-transform: capitalize; }
+.lib-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+
+.lib-card.is-skeleton .lib-thumb, .lib-card.is-skeleton .lib-body span {
+  background: var(--surface-2); animation: shimmer 1.3s ease-in-out infinite;
+}
+.lib-card.is-skeleton .lib-body span { height: 12px; border-radius: 4px; }
+.lib-card.is-skeleton .lib-body span:last-child { width: 55%; }
+@keyframes shimmer { 50% { opacity: 0.45; } }
+
+@media (max-width: 520px) {
+  .library { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .lib-actions .btn { flex: 1 1 auto; }
+  .page-head { align-items: center; }
+}

@@ -11,7 +11,7 @@ export async function connectDb() {
     log.ok(`connected to ${mongoose.connection.name}`);
     return true;
   } catch (err) {
-    log.error('could not connect', { uri: env.mongoUri, reason: err.message });
+    log.error('could not connect', { reason: err.message });
     log.warn('is the MongoDB service running? try:  Get-Service *mongo*');
     return false;
   }

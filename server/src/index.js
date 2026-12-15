@@ -13,6 +13,7 @@ import { Video } from './models/Video.js';
 
 const log = makeLogger('server');
 const app = express();
+if (env.trustProxy) app.set('trust proxy', 1);
 
 const allowedOrigins = [env.clientOrigin];
 if (env.nodeEnv !== 'production' && !env.classroom) allowedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173');
@@ -44,11 +45,16 @@ app.get('/media/:bucket/:filename', requireUser, async (req, res, next) => {
 
 app.use('/api', api);
 
-// A single loopback origin serves the compiled SPA and its protected media.
-if (env.classroom) {
+// A single origin serves the compiled SPA and its protected media: the
+// classroom launcher on loopback, or a hosted deployment with SERVE_CLIENT.
+if (env.classroom || env.serveClient) {
   const dist = path.resolve(SERVER_ROOT, '../client/dist');
   app.use(express.static(dist));
-  app.get(/^(?!\/(?:api|media)(?:\/|$)).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  app.get(/^(?!\/(?:api|media)(?:\/|$)).*/, (_req, res, next) => {
+    // `root` keeps send's dot-folder check to the file's own path, so the
+    // app still works when installed under a folder such as `.claude`.
+    res.sendFile('index.html', { root: dist }, (error) => error && next(error));
+  });
 }
 
 app.get('/', (_req, res) => {

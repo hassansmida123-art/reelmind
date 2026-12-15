@@ -1,0 +1,49 @@
+# Render Blueprint: Render → New → Blueprint → pick this repository.
+# Values marked `sync: false` are asked for in the dashboard and never
+# stored in Git.
+services:
+  - type: web
+    name: reelmind
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    # A persistent disk keeps users' videos across restarts and deploys.
+    # Disks need a paid instance (Starter or above); see README "Deploy on Render".
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: reelmind-media
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: STORAGE_LOCAL_DIR
+        value: /var/data/storage
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # Your Render address, e.g. https://reelmind.onrender.com (no trailing slash)
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # On Linux there is no Windows or macOS voice: ElevenLabs, else silence.
+      - key: VOICE_PROVIDERS
+        value: elevenlabs,mock
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: SCRIPT_PROVIDERS
+        value: groq,gemini,openrouter,mock
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: IMAGE_PROVIDERS
+        value: aihorde,huggingface,cloudflare,pollinations,mock
+      - key: AIHORDE_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false

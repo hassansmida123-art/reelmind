@@ -71,6 +71,28 @@ The illustrated preset is exclusive to the classroom launcher. The remaining pro
 notes in this README describe optional integrations. Their quotas, pricing and model
 availability can change and are outside the automated tests.
 
+## Deploy on Render
+
+The repository ships a Dockerfile (Node, FFmpeg and the caption font) and a
+render.yaml Blueprint. One web service serves the site, the API and the render
+worker from a single origin.
+
+1. In MongoDB Atlas, Network Access, allow 0.0.0.0/0: Render has no fixed outbound IP.
+2. In Render choose New, then Blueprint, and pick this repository.
+3. Fill in the values it asks for: MONGODB_URI (Atlas, ending in /reelmind),
+   CLIENT_ORIGIN (the service's https://….onrender.com address, no trailing slash),
+   ADMIN_EMAIL, ADMIN_PASSWORD and the provider keys you use. JWT_SECRET is generated.
+4. Deploy, open the address, and sign in.
+
+Videos are saved on the service's persistent disk at /var/data, so each user's
+library keeps playing across restarts and deploys. Render only offers disks on paid
+instances. On the free instance remove the disk block and plan line from render.yaml:
+the app runs, but stored videos are lost whenever the service restarts or sleeps
+(after 15 idle minutes), and a render in progress stops while it sleeps.
+
+There is no Windows or macOS voice on Render, so narration uses ElevenLabs and
+falls back to silence without a key.
+
 ## Persistent accounts
 
 Open the app and choose **Create account**. Use an email address and a password

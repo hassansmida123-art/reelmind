@@ -134,6 +134,14 @@ export const env = {
   // other half. The test suite also uses this to keep jobs queued.
   workerEnabled: bool(process.env.WORKER_ENABLED, true),
 
+  // Hosted deployments (Render) serve the built client from this server,
+  // so the site, the API and the sign-in cookie share one origin.
+  serveClient: bool(process.env.SERVE_CLIENT, false),
+  // Behind a hosting proxy every request arrives from the proxy's address.
+  // Trusting one hop makes req.ip the visitor's, so the sign-in rate limit
+  // applies per visitor instead of to everyone at once.
+  trustProxy: bool(process.env.TRUST_PROXY, false),
+
   // Sign-up and sign-in attempts allowed per client per minute.
   authAttemptsPerMinute: Math.max(1, Number(process.env.AUTH_ATTEMPTS_PER_MINUTE) || 10),
 

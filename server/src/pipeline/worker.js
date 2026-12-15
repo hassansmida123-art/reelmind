@@ -135,6 +135,22 @@ export async function requeueStale() {
     await refundCredit(v.owner);
   }
 
+  // A job that has used all its attempts would never be claimed again, so
+  // queueing it would leave it showing "queued" forever. Fail it instead:
+  // the page then offers Retry, which starts it over with fresh attempts.
+  // Queued ones are included to release jobs already stuck that way.
+  const exhausted = await Video.updateMany(
+    { status: { $in: [...stale, STATUS.QUEUED] }, cancelRequested: { $ne: true }, attempts: { $gte: MAX_ATTEMPTS } },
+    {
+      $set: {
+        status: STATUS.FAILED,
+        error: 'The server restarted while this video was being made. Press Retry to make it again.',
+        finishedAt: new Date(),
+      },
+    },
+  );
+  if (exhausted.modifiedCount > 0) log.warn(`failed ${exhausted.modifiedCount} interrupted job(s) with no attempts left`);
+
   const res = await Video.updateMany(
     { status: { $in: stale }, cancelRequested: { $ne: true } },
     { $set: { status: STATUS.QUEUED, progress: 0 } },

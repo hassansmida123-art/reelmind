@@ -3,7 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import { env, SERVER_ROOT } from './config/env.js';
 import { connectDb } from './db/connect.js';
-import { ensureStorage, LOCAL_MEDIA_ROOT } from './storage/index.js';
+import { pipeline } from 'node:stream/promises';
+import { checkStorage, ensureStorage, openMedia } from './storage/index.js';
 import { startWorker, requeueStale } from './pipeline/worker.js';
 import { checkToolchain } from './utils/ffmpeg.js';
 import { makeLogger } from './utils/logger.js';
@@ -33,13 +34,32 @@ app.get('/media/:bucket/:filename', requireUser, async (req, res, next) => {
   }
   const key = `${bucket}/${filename}`;
   const ownership = req.user.role === 'admin' ? {} : { owner: req.user.id };
-  const video = await Video.exists({ ...ownership, $or: [
+  const video = await Video.findOne({ ...ownership, $or: [
     { videoPath: key }, { thumbnailPath: key }, { 'scenes.imagePath': key }, { 'scenes.audioPath': key },
-  ] });
+  ] }).select('owner').lean();
   if (!video) return res.sendStatus(404);
-  res.sendFile(key, { root: LOCAL_MEDIA_ROOT, cacheControl: false }, (error) => {
-    if (error) next(error);
+
+  // An admin may be looking at someone else's video: the file is filed
+  // under the account that owns it, not the one asking.
+  const abort = new AbortController();
+  res.on('close', () => abort.abort());
+  const range = req.get('range');
+  const source = await openMedia(key, video.owner, {
+    range: /^bytes=\d*-\d*$/.test(range ?? '') ? range : undefined,
+    ifNoneMatch: req.get('if-none-match'),
+    signal: abort.signal,
   });
+
+  if (source.local) {
+    return res.sendFile(key, { root: source.local, cacheControl: false }, (error) => {
+      if (error) next(error);
+    });
+  }
+  if (!source.body) return res.sendStatus(source.status);
+  res.status(source.status).set(source.headers);
+  // A viewer who seeks or leaves closes the connection mid-stream. That
+  // is not an error worth reporting; anything else ends the response.
+  await pipeline(source.body, res).catch(() => res.destroy());
 });
 
 app.use('/api', api);
@@ -81,7 +101,17 @@ async function main() {
   }
 
   await ensureStorage();
-  log.ok(`storage ready at ${LOCAL_MEDIA_ROOT}`);
+  const storage = await checkStorage();
+  if (storage.ok) {
+    log.ok(`storage ready: ${storage.message}`);
+  } else if (storage.fatal) {
+    // A wrong setting, not an outage. Starting anyway would accept
+    // renders and then lose every one of them at the first upload.
+    log.error(`storage: ${storage.message}`);
+    process.exit(1);
+  } else {
+    log.error(`storage: ${storage.message} — renders will fail until this is fixed`);
+  }
 
   const dbOk = await connectDb();
   if (dbOk) {

@@ -427,6 +427,28 @@ coursework.
 
 Only the owner or an admin can fetch media from `/media/<bucket>/<file>`.
 
+### Where the files are kept
+
+`STORAGE_DRIVER` in `server/.env` decides.
+
+| Driver | Files live in | Use it when |
+|---|---|---|
+| `local` (default) | `server/storage/` on the computer running the server | One machine, nothing to set up |
+| `r2` | A private Cloudflare R2 bucket, under `users/<account id>/` | Several machines or a cloud host share one database |
+
+With `r2`, FFmpeg still builds each render in `server/storage/` because it
+can only work on real files. Each piece is copied to the bucket as soon as it
+exists and the local copies are deleted when the job ends, so the server needs
+temporary space only. The bucket is never public: `/media/...` checks the
+session and the owner as before, then streams the object, including the byte
+ranges a video player asks for when seeking.
+
+To switch: create a bucket and an API token as described in `.env.example`,
+fill in the four `R2_*` values, set `STORAGE_DRIVER=r2` and restart. The
+server checks the bucket at startup and refuses to start if a setting is
+missing. Videos rendered before the switch stay on the disk they were
+rendered on and will not play until `STORAGE_DRIVER` is set back.
+
 ---
 
 ## Project layout
@@ -443,7 +465,8 @@ server/
       worker.js            claim → run → save
       steps/               the four stages
       formats.js           9:16 and 16:9 presets
-    storage/index.js       local disk now, R2 later
+    storage/index.js       where files are kept: local disk or R2
+    storage/r2.js          the Cloudflare R2 driver
     routes/ controllers/
   scripts/sapi-tts.ps1     offline Windows TTS
 client/
@@ -508,7 +531,7 @@ All three cost real debugging time:
 
 - [ ] Background music track with ducking under narration
 - [ ] Forced alignment for true word-level caption timing (it is estimated today)
-- [ ] Cloudflare R2 storage driver
+- [x] Cloudflare R2 storage driver
 - [ ] Deployment (needs a container host — serverless cannot run FFmpeg)
 
 ## Troubleshooting

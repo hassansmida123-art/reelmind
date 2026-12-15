@@ -231,8 +231,11 @@ export async function deleteVideo(req, res) {
     return res.status(409).json({ error: 'This video is being generated. Stop it before deleting it.' });
   }
 
-  for (const key of [video.videoPath, video.thumbnailPath, ...video.scenes.flatMap((s) => [s.imagePath, s.audioPath])]) {
-    if (key) await remove(key);
+  // The record is gone, so the user is done either way. A file the store
+  // refuses to delete is logged for cleanup instead of failing the request.
+  const keys = new Set([video.videoPath, video.thumbnailPath, ...video.scenes.flatMap((s) => [s.imagePath, s.audioPath])]);
+  for (const key of keys) {
+    if (key) await remove(key, video.owner).catch((err) => log.warn(`could not delete ${key} of ${req.params.id}: ${err.message}`));
   }
 
   log.info(`deleted ${req.params.id}`);

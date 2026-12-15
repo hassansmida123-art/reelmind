@@ -33,7 +33,7 @@ export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * given (so tests can sign in as admin and forge tokens), a handle on its
  * database for arranging state the API cannot reach, and `stop()`.
  */
-export async function startServer({ worker = false, classroom = false, authAttemptsPerMinute = 1000 } = {}) {
+export async function startServer({ worker = false, classroom = false, authAttemptsPerMinute = 1000, extraEnv = {} } = {}) {
   const dbName = `${DB_PREFIX}${random()}`;
   const mongoUri = `${MONGO_HOST}/${dbName}`;
 
@@ -76,6 +76,8 @@ export async function startServer({ worker = false, classroom = false, authAttem
       ADMIN_PASSWORD: secrets.adminPassword,
       WORKER_ENABLED: worker ? 'true' : 'false',
       AUTH_ATTEMPTS_PER_MINUTE: String(authAttemptsPerMinute),
+      // Settings one test file needs (e.g. a storage driver). Applied last.
+      ...extraEnv,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

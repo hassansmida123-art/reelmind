@@ -1,6 +1,6 @@
 import { Video, STATUS } from '../models/Video.js';
 import { makeLogger } from '../utils/logger.js';
-import { ensureStorage } from '../storage/index.js';
+import { ensureStorage, releaseLocal } from '../storage/index.js';
 import { stepScript } from './steps/1-script.js';
 import { stepImages } from './steps/2-images.js';
 import { stepVoice } from './steps/3-voice.js';
@@ -65,10 +65,20 @@ export async function processVideo(video) {
     await save();
   } finally {
     activeId = null;
+    // Under remote storage every finished piece is already in the bucket;
+    // what is left on this disk is working copies. Finished, failed or
+    // stopped, the job no longer needs them (a retry makes them again).
+    await releaseLocal(storedKeys(video)).catch((err) => log.warn(`could not clear working files — ${err.message}`));
   }
 
   return video;
 }
+
+/** Every stored file a video refers to. */
+export const storedKeys = (video) => [
+  video.videoPath, video.thumbnailPath,
+  ...video.scenes.flatMap((scene) => [scene.imagePath, scene.audioPath]),
+].filter(Boolean);
 
 /**
  * Claim the oldest queued job atomically.

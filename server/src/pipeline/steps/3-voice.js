@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { generateVoice } from '../../providers/voice/index.js';
 import { STATUS } from '../../models/Video.js';
-import { resolvePath, toKey, keyToPath } from '../../storage/index.js';
+import { publish, resolvePath, toKey, keyToPath } from '../../storage/index.js';
 import { probeDuration } from '../../utils/ffmpeg.js';
 
 /**
@@ -27,7 +27,7 @@ export async function stepVoice(video, log) {
     const outName = `${video._id}-s${scene.index}.${result.ext}`;
     await fs.writeFile(resolvePath('audio', outName), result.buffer);
 
-    scene.audioPath = toKey('audio', outName);
+    scene.audioPath = await publish(toKey('audio', outName), video.owner);
     scene.voiceProvider = provider;
     scene.durationSec = await probeDuration(keyToPath(scene.audioPath));
 

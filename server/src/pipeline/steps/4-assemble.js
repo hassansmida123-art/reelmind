@@ -3,7 +3,7 @@ import path from 'node:path';
 import { STATUS } from '../../models/Video.js';
 import { env } from '../../config/env.js';
 import { getFormat } from '../formats.js';
-import { keyToPath, resolvePath, toKey, statSize } from '../../storage/index.js';
+import { keyToPath, publish, resolvePath, toKey, statSize } from '../../storage/index.js';
 import { ffmpeg, probeDuration, FONT_CANDIDATES } from '../../utils/ffmpeg.js';
 import { buildCaptionFilters } from '../captions.js';
 
@@ -198,8 +198,10 @@ export async function stepAssemble(video, log) {
       { timeoutMs: 60_000 },
     ).catch(() => log.warn('thumbnail extraction failed (non-fatal)'));
 
-    video.videoPath = toKey('videos', outName);
-    video.thumbnailPath = poster ? toKey('videos', thumbName) : video.scenes[0]?.imagePath;
+    video.videoPath = await publish(toKey('videos', outName), video.owner);
+    video.thumbnailPath = poster
+      ? await publish(toKey('videos', thumbName), video.owner)
+      : video.scenes[0]?.imagePath;
     video.durationSec = await probeDuration(outFile);
     video.sizeBytes = await statSize(video.videoPath);
 

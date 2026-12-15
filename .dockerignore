@@ -1,0 +1,12 @@
+**/node_modules
+**/.env
+**/.env.local
+.git
+.claude
+client/dist
+server/storage/images/*
+server/storage/audio/*
+server/storage/videos/*
+server/storage/tmp/*
+test-results
+playwright-report

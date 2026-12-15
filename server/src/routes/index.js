@@ -47,6 +47,7 @@ router.get('/meta', wrap(async (_req, res) => {
 
   res.json({
     offline: env.classroom,
+    storage: env.storage.driver,
     formats: listFormats(),
     styles: listStyles(),
     toolchain: tools,

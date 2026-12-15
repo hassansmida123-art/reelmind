@@ -5,7 +5,7 @@ import { generateImage } from '../../providers/image/index.js';
 import { STATUS } from '../../models/Video.js';
 import { getFormat } from '../formats.js';
 import { applyStyle, getStyle } from '../styles.js';
-import { resolvePath, toKey } from '../../storage/index.js';
+import { publish, resolvePath, toKey } from '../../storage/index.js';
 
 /** Step 2 — one still image per scene. */
 export async function stepImages(video, log) {
@@ -59,7 +59,7 @@ export async function stepImages(video, log) {
     const abs = resolvePath('images', outName);
     await fs.writeFile(abs, result.buffer);
 
-    scene.imagePath = toKey('images', outName);
+    scene.imagePath = await publish(toKey('images', outName), video.owner);
     scene.imageProvider = provider;
 
     video.progress = 15 + Math.round(((scene.index + 1) / video.scenes.length) * 35);

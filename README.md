@@ -84,11 +84,12 @@ worker from a single origin.
    ADMIN_EMAIL, ADMIN_PASSWORD and the provider keys you use. JWT_SECRET is generated.
 4. Deploy, open the address, and sign in.
 
-Videos are saved on the service's persistent disk at /var/data, so each user's
-library keeps playing across restarts and deploys. Render only offers disks on paid
-instances. On the free instance remove the disk block and plan line from render.yaml:
-the app runs, but stored videos are lost whenever the service restarts or sleeps
-(after 15 idle minutes), and a render in progress stops while it sleeps.
+The Blueprint sets STORAGE_DRIVER=gridfs, so videos are stored in Atlas next to
+the accounts and each user's library keeps playing across restarts and deploys.
+That is why the free instance is enough: Render's own disk only holds work in
+progress. A free Atlas cluster has 512 MB in total, accounts included. The free
+Render instance sleeps after 15 idle minutes; the first visit afterwards takes
+about a minute, and a render that was interrupted is queued again on wake-up.
 
 There is no Windows or macOS voice on Render, so narration uses ElevenLabs and
 falls back to silence without a key.

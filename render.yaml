@@ -6,17 +6,13 @@ services:
     name: reelmind
     runtime: docker
     dockerfilePath: ./Dockerfile
-    # A persistent disk keeps users' videos across restarts and deploys.
-    # Disks need a paid instance (Starter or above); see README "Deploy on Render".
-    plan: starter
+    # Users' videos live in MongoDB (GridFS), not on Render's disk, so the
+    # free instance keeps them across restarts, deploys and sleep.
+    plan: free
     healthCheckPath: /api/health
-    disk:
-      name: reelmind-media
-      mountPath: /var/data
-      sizeGB: 5
     envVars:
-      - key: STORAGE_LOCAL_DIR
-        value: /var/data/storage
+      - key: STORAGE_DRIVER
+        value: gridfs
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET

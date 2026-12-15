@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { RotateCcw, TriangleAlert } from 'lucide-react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { SESSION_EXPIRED, api } from './api/client.js';
@@ -11,9 +11,13 @@ import StylePreview from './components/StylePreview.jsx';
 import VideoPage from './pages/VideoPage.jsx';
 import LibraryPage from './pages/LibraryPage.jsx';
 
+const Home = lazy(() => import('./pages/home/Home.jsx'));
+
 /**
  * The route table.
  *
+ *   /                 public homepage (Poster), for guests and signed-in users
+ *   /home/:concept    public homepage previews, with the design switcher
  *   /login            public; signed-in users are sent on
  *   /create           the prompt form
  *   /videos/:id       one video: progress, player, scenes
@@ -85,6 +89,16 @@ export default function App() {
 
   return (
     <Routes>
+      <Route path="/" element={
+        <Suspense fallback={<main className="boot" role="status">Loading ReelMind…</main>}>
+          <Home user={user} landing />
+        </Suspense>
+      } />
+      <Route path="/home/:concept" element={
+        <Suspense fallback={<main className="boot" role="status">Loading ReelMind…</main>}>
+          <Home user={user} />
+        </Suspense>
+      } />
       <Route path="/login" element={(
         <LoginRoute user={user} notice={notice} onSignIn={(account) => {
           setNotice('');
@@ -115,6 +129,6 @@ export default function App() {
 /** Signed-in users have no business on /login: send them where they were going. */
 function LoginRoute({ user, notice, onSignIn }) {
   const location = useLocation();
-  if (user) return <Navigate to={location.state?.from ?? '/create'} replace />;
-  return <SignIn notice={notice} onSignIn={onSignIn} />;
+  if (user) return <Navigate to={location.state?.from ?? '/create'} state={location.state?.from?.state} replace />;
+  return <SignIn initialSignUp={location.state?.signup === true} notice={notice} onSignIn={onSignIn} />;
 }

@@ -73,10 +73,10 @@ availability can change and are outside the automated tests.
 
 ## Persistent accounts
 
-Open the app and choose **Create account**. Use an email address and a password
+On the homepage, choose **Plans** to compare credit limits. Choose **Start free trial** to create a standard account. Use an email address and a password
 of 12–128 characters. Signup validates email format without sending a verification email.
 
-- Standard accounts start with 3 video credits. An admin can raise an account to
+- Standard accounts (Free Trial) start with 3 video credits. An admin can raise an account to
   Premium (20 credits) from **Accounts**; previous usage is carried over. Users
   cannot upgrade themselves.
 - Each newly queued video uses one credit. Retrying a failed video reuses its
@@ -106,13 +106,15 @@ change by an admin applies immediately.
 
 | URL | Who | What |
 |---|---|---|
+| `/` | everyone | Poster homepage with film playback, sign-in and studio access |
+| `/home/:concept` | everyone | Design previews for poster, studio and contact |
 | `/login` | signed out | Sign in or create an account; signed-in users are sent on |
 | `/create` | signed in | The prompt form |
 | `/videos/:id` | owner or admin | One video: progress, player, scenes |
 | `/library` | signed in | Your videos |
 | `/admin/accounts` | admin | Change account roles; others are redirected |
 
-Signed-out visitors are redirected to `/login` and returned to the page they
+Signed-out visitors opening a protected page are redirected to `/login` and returned to the page they
 asked for after signing in.
 
 If you deploy the demo, serve the client, **/api**, and **/media** on one HTTPS

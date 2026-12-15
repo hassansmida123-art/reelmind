@@ -1,28 +1,31 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { env } from '../config/env.js';
-import * as r2 from './r2.js';
+import * as gridfs from './gridfs.js';
 
 /**
  * Thin storage seam. Everything in the pipeline goes through this.
  *
  * Two drivers, chosen by STORAGE_DRIVER:
  *
- *   local  files live in STORAGE_LOCAL_DIR and are served from there.
- *   r2     files live in a private Cloudflare R2 bucket.
+ *   local   files live in STORAGE_LOCAL_DIR and are served from there.
+ *   gridfs  files live in MongoDB (GridFS), beside the video records.
  *
- * Under r2 the local folder is still used, but only as a workbench:
+ * Under gridfs the local folder is still used, but only as a workbench:
  * ffmpeg can only read and write real files, so a render builds its
- * pieces on disk, each one is copied to the bucket as soon as it exists
- * (publish), and the local copies are deleted when the job ends
+ * pieces on disk, each one is copied to the database as soon as it
+ * exists (publish), and the local copies are deleted when the job ends
  * (releaseLocal). Nothing a user can see is ever served from that disk,
- * so it may be wiped at any time, and every server sharing the bucket
+ * so it may be wiped at any time, and every server sharing the database
  * shows the same media.
+ *
+ * Another driver (an object store such as S3) needs the same four calls
+ * gridfs.js has: upload, remove, open, check.
  */
 
-export const DRIVERS = ['local', 'r2'];
+export const DRIVERS = ['local', 'gridfs'];
 export const driver = env.storage.driver;
-const remote = driver === 'r2';
+const remote = driver === 'gridfs';
 
 const LOCAL_ROOT = env.storage.localDir;
 
@@ -35,10 +38,10 @@ export async function ensureStorage() {
 }
 
 /**
- * Is the configured driver usable? Run once at startup.
+ * Is the configured driver usable? Run once at startup, after the
+ * database connection has been attempted.
  * Returns { ok, fatal, message }. `fatal` is a mistake in the settings
- * that no amount of waiting fixes; otherwise the bucket could just not
- * be reached right now.
+ * that no amount of waiting fixes.
  */
 export async function checkStorage() {
   if (!DRIVERS.includes(driver)) {
@@ -46,13 +49,10 @@ export async function checkStorage() {
   }
   if (!remote) return { ok: true, message: `local disk at ${LOCAL_ROOT}` };
 
-  const missing = r2.missingSettings();
-  if (missing.length > 0) {
-    return { ok: false, fatal: true, message: `STORAGE_DRIVER=r2 needs ${missing.join(', ')} in .env` };
-  }
-  const problem = await r2.check();
-  if (problem) return { ok: false, fatal: false, message: `cannot use the R2 bucket: ${problem}` };
-  return { ok: true, message: `Cloudflare R2 bucket "${env.storage.r2.bucket}"` };
+  const problem = gridfs.check();
+  if (problem) return { ok: false, fatal: false, message: `cannot store media in MongoDB: ${problem}` };
+  const used = await gridfs.usedMb();
+  return { ok: true, message: `MongoDB GridFS${used ? ` (${used.files} files, ${used.mb.toFixed(1)} MB used)` : ''}` };
 }
 
 /** Absolute path on disk for a (bucket, filename) pair. */
@@ -70,7 +70,7 @@ export function keyToPath(key) {
   return path.join(LOCAL_ROOT, key);
 }
 
-/** URL the browser can fetch. Becomes an R2/CDN URL under a different driver. */
+/** URL the browser can fetch: always this server, which checks who is asking. */
 export function publicUrl(key) {
   if (!key) return null;
   return `/media/${key.split(path.sep).join('/')}`;
@@ -91,7 +91,7 @@ export async function writeBuffer(bucket, filename, buffer) {
  */
 export async function publish(key, owner) {
   if (!key || !remote) return key;
-  await r2.upload(key, owner, keyToPath(key));
+  await gridfs.upload(key, owner, keyToPath(key));
   return key;
 }
 
@@ -117,17 +117,17 @@ export async function statSize(key) {
 export async function remove(key, owner) {
   if (!key) return;
   await fs.unlink(keyToPath(key)).catch(() => { /* already gone */ });
-  if (remote) await r2.remove(key, owner);
+  if (remote) await gridfs.remove(key, owner);
 }
 
 /**
  * Where the media route should get a file from.
  *   { local: <folder> }                 send it from disk
- *   { status, headers, body }           relay this reply from the bucket
+ *   { status, headers, body }           relay this reply from the store
  */
 export async function openMedia(key, owner, request) {
   if (!remote) return { local: LOCAL_ROOT };
-  return r2.open(key, owner, request);
+  return gridfs.open(key, owner, request);
 }
 
 export const LOCAL_MEDIA_ROOT = LOCAL_ROOT;

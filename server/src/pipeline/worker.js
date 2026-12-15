@@ -65,7 +65,7 @@ export async function processVideo(video) {
     await save();
   } finally {
     activeId = null;
-    // Under remote storage every finished piece is already in the bucket;
+    // Under remote storage every finished piece is already in the store;
     // what is left on this disk is working copies. Finished, failed or
     // stopped, the job no longer needs them (a retry makes them again).
     await releaseLocal(storedKeys(video)).catch((err) => log.warn(`could not clear working files — ${err.message}`));

@@ -258,15 +258,6 @@ export const env = {
   storage: {
     driver: (process.env.STORAGE_DRIVER || 'local').trim().toLowerCase(),
     localDir: path.resolve(SERVER_ROOT, process.env.STORAGE_LOCAL_DIR ?? './storage'),
-    // Cloudflare R2 (STORAGE_DRIVER=r2). R2_ENDPOINT is only for a bucket
-    // with a jurisdiction (e.g. the EU endpoint) or an S3-compatible stand-in.
-    r2: {
-      accountId: (process.env.R2_ACCOUNT_ID ?? '').trim(),
-      accessKeyId: (process.env.R2_ACCESS_KEY_ID ?? '').trim(),
-      secretAccessKey: (process.env.R2_SECRET_ACCESS_KEY ?? '').trim(),
-      bucket: (process.env.R2_BUCKET ?? '').trim(),
-      endpoint: (process.env.R2_ENDPOINT ?? '').trim(),
-    },
   },
 };
 

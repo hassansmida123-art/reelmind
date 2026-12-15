@@ -41,13 +41,9 @@ app.get('/media/:bucket/:filename', requireUser, async (req, res, next) => {
 
   // An admin may be looking at someone else's video: the file is filed
   // under the account that owns it, not the one asking.
-  const abort = new AbortController();
-  res.on('close', () => abort.abort());
-  const range = req.get('range');
   const source = await openMedia(key, video.owner, {
-    range: /^bytes=\d*-\d*$/.test(range ?? '') ? range : undefined,
+    range: req.get('range'),
     ifNoneMatch: req.get('if-none-match'),
-    signal: abort.signal,
   });
 
   if (source.local) {
@@ -55,7 +51,7 @@ app.get('/media/:bucket/:filename', requireUser, async (req, res, next) => {
       if (error) next(error);
     });
   }
-  if (!source.body) return res.sendStatus(source.status);
+  if (!source.body) return res.status(source.status).set(source.headers).end();
   res.status(source.status).set(source.headers);
   // A viewer who seeks or leaves closes the connection mid-stream. That
   // is not an error worth reporting; anything else ends the response.
@@ -101,6 +97,9 @@ async function main() {
   }
 
   await ensureStorage();
+  const dbOk = await connectDb();
+
+  // After the database: one of the drivers keeps the files in it.
   const storage = await checkStorage();
   if (storage.ok) {
     log.ok(`storage ready: ${storage.message}`);
@@ -113,7 +112,6 @@ async function main() {
     log.error(`storage: ${storage.message} — renders will fail until this is fixed`);
   }
 
-  const dbOk = await connectDb();
   if (dbOk) {
     await initializeAccounts();
     if (env.workerEnabled) {

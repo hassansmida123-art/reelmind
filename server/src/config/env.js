@@ -27,6 +27,15 @@ const list = (raw, fallback) =>
 const bool = (raw, fallback = false) =>
   raw === undefined ? fallback : /^(1|true|yes|on)$/i.test(raw);
 
+// How many proxies sit between the visitor and this server: a count, or
+// true for one. Each one adds an address to X-Forwarded-For, and Express
+// needs the count to pick the visitor's address out of that list.
+const proxyHops = (raw) => {
+  const count = Number(raw);
+  if (Number.isInteger(count) && count >= 0) return count;
+  return bool(raw) ? 1 : 0;
+};
+
 /**
  * Gather every Cloudflare account configured in .env.
  *
@@ -138,9 +147,11 @@ export const env = {
   // so the site, the API and the sign-in cookie share one origin.
   serveClient: bool(process.env.SERVE_CLIENT, false),
   // Behind a hosting proxy every request arrives from the proxy's address.
-  // Trusting one hop makes req.ip the visitor's, so the sign-in rate limit
-  // applies per visitor instead of to everyone at once.
-  trustProxy: bool(process.env.TRUST_PROXY, false),
+  // Trusting the proxies in front makes req.ip the visitor's, so the sign-in
+  // rate limit applies per visitor instead of to everyone at once. Render is
+  // one hop (true or 1). Vercel forwarding to a tunnel on this computer is
+  // two (2): Vercel, then the tunnel.
+  trustProxy: proxyHops(process.env.TRUST_PROXY),
 
   // Sign-up and sign-in attempts allowed per client per minute.
   authAttemptsPerMinute: Math.max(1, Number(process.env.AUTH_ATTEMPTS_PER_MINUTE) || 10),

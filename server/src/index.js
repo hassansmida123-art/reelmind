@@ -14,7 +14,7 @@ import { Video } from './models/Video.js';
 
 const log = makeLogger('server');
 const app = express();
-if (env.trustProxy) app.set('trust proxy', 1);
+if (env.trustProxy) app.set('trust proxy', env.trustProxy);
 
 const allowedOrigins = [env.clientOrigin];
 if (env.nodeEnv !== 'production' && !env.classroom) allowedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173');

@@ -13,7 +13,8 @@
     "install:all": "npm install && npm --prefix server install && npm --prefix client install",
     "test": "npm --prefix server test",
     "demo": "npm run build && node server/scripts/demo.mjs",
-    "test:ui": "npm run build && playwright test"
+    "test:ui": "npm run build && playwright test",
+    "vercel:backend": "node scripts/set-backend-url.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",

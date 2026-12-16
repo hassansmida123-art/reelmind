@@ -3,8 +3,8 @@ import { Eye, EyeOff, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { api } from '../api/client.js';
 import Brand from './Brand.jsx';
 
-export default function SignIn({ onSignIn, notice }) {
-  const [signUp, setSignUp] = useState(false);
+export default function SignIn({ onSignIn, notice, initialSignUp = false }) {
+  const [signUp, setSignUp] = useState(initialSignUp);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [reveal, setReveal] = useState(false);

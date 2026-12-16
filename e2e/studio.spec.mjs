@@ -67,6 +67,7 @@ test('compose, render, download, rename, cancel deletion and confirm deletion', 
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
   await page.goto(server.base);
+  await link(page, 'Sign in').click();
   await expect(button(page, 'Sign in')).toBeVisible();
   await snapshot(page, 'login');
   await register(page);
@@ -164,6 +165,7 @@ test('malformed startup response is recoverable without reloading the page', asy
 test('the library refreshes an active job and the finished deep link survives a reload', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(server.base);
+  await link(page, 'Sign in').click();
   await register(page);
   await button(page, 'The last orbit').click();
   await button(page, /16:9/).click();

@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LoaderCircle, RotateCcw, TriangleAlert } from 'lucide-react';
 import { api } from '../api/client.js';
-
-const LIMITS = { standard: 3, premium: 20 };
+import { PLAN_LIMITS as LIMITS } from './planLimits.js';
 
 export default function Accounts() {
   const [accounts, setAccounts] = useState(null);

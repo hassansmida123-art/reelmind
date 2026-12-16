@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Outlet, useMatch, useNavigate, useOutletContext } from 'react-router-dom';
+import { Outlet, useLocation, useMatch, useNavigate, useOutletContext } from 'react-router-dom';
 import { api } from '../api/client.js';
 import PromptForm from '../components/PromptForm.jsx';
-import { DEFAULT_DRAFT, FALLBACK_FORMATS, FALLBACK_STYLES } from '../components/formOptions.js';
+import { DEFAULT_DRAFT, FALLBACK_FORMATS, FALLBACK_STYLES, PROMPT_MAX } from '../components/formOptions.js';
 
 /**
  * Layout for /create and /videos/:id: the prompt editor on the left, and
@@ -17,7 +17,18 @@ export default function CreatePage() {
   const navigate = useNavigate();
   const watching = Boolean(useMatch('/videos/:id'));
 
-  const [draft, setDraft] = useState(DEFAULT_DRAFT);
+  const { state } = useLocation();
+  const [draft, setDraft] = useState(() => {
+    const preset = state?.preset;
+    if (!preset) return DEFAULT_DRAFT;
+    return {
+      ...DEFAULT_DRAFT,
+      prompt: typeof preset.prompt === 'string' ? preset.prompt.slice(0, PROMPT_MAX) : '',
+      format: preset.format === '16:9' ? '16:9' : DEFAULT_DRAFT.format,
+      style: FALLBACK_STYLES.find(s => s.key === preset.style)?.key ?? DEFAULT_DRAFT.style,
+      targetSeconds: preset.targetSeconds === 15 ? 15 : DEFAULT_DRAFT.targetSeconds,
+    };
+  });
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState(null);
 

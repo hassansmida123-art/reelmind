@@ -1,6 +1,6 @@
 # ReelMind
 
-made by youssef be yaflah , hassen smida , salim daoued and mootaz belleh lhmissi
+made by youssef ben yaflah , hassen smida , salim daoued and mootaz belleh lhmissi
 
 A MERN web app that turns a one-line prompt into a narrated video with images,
 word-by-word captions and motion — built on free AI tiers.
